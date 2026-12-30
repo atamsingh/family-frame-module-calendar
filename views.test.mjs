@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, mount, onDay, pack, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
+import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, lettersFor, mount, onDay, pack, repeatText, sideBySide, stretches, timesAsLarge, understand, untilWhen, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -102,6 +102,43 @@ test("compact: words when it's small, bars when there's room, and then tomorrow 
   assert.deepEqual([fit(12, 4, 4).days, fit(12, 6, 4).days, fit(12, 12, 4).days], [1, 2, 2]);
   assert.ok(fit(12, 12, 4).z > fit(12, 6, 4).z);
   assert.equal(fit(6, 12, 1).days, 7, "one person has a row for each day");
+});
+
+const steps = Array.from({ length: 11 }, (_, i) => (60 + i * 10) / 100);
+const rising = (list) => assert.deepEqual(list, [...list].sort((a, b) => a - b));
+
+test("text size: smaller is as small as asked, larger is as near to it as something fits", () => {
+  /** How many times as large each could be, from the one that shows the most to the one that shows the least. */
+  const among = (...most) => (n) => most.findIndex((m) => m >= n);
+  assert.deepEqual(steps.map((s) => timesAsLarge(s, () => -1)), [0.6, 0.7, 0.8, 0.9, 1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([1.1, 1.3, 1.6].map((s) => timesAsLarge(s, among(1, 1.25, 1.5))), [1.1, 1.25, 1.5]);
+  assert.equal(timesAsLarge(1.6, among(1.5, 1.6)), 1.5, "a little smaller, with more in it");
+  for (const most of [[1, 1.03, 1.3], [1.02, 1.18, 1.22, 1.6], [1.12], [1, 1.44, 1.52]]) rising(steps.map((s) => timesAsLarge(s, among(...most))));
+  assert.equal(lettersFor(0.6, 10, true).times(1.5, () => 0).toFixed(2), "0.87", "on a phone, no smaller than 13 pixels");
+});
+
+test("text size: what a finger presses stays high enough, and at 100 percent it's as it was", () => {
+  assert.equal(lettersFor(0.6, 27, false).press(1.45, 0.6), 1.45);
+  assert.equal(lettersFor(1, 27, true).press(1.45, 1), 1.45);
+  assert.ok(lettersFor(0.6, 27, true).press(1.45, 0.6) * 0.6 * 27 >= 32);
+  assert.equal(Math.round(lettersFor(0.6, 15, true).press(1.45, 0.6) * 0.6 * 15), Math.round(1.45 * 15), "no higher than it was where that was lower");
+});
+
+test("text size: compact and a month follow it in every tile, and show more or less", () => {
+  for (const finger of [false, true]) for (let cols = 4; cols <= 24; cols += 2) for (let rows = 3; rows <= 12; rows++) {
+    const [wide, tall] = room(cols, rows), at = `${cols}x${rows}`;
+    for (const n of [1, 4, 9]) {
+      const usual = fitCompact(wide, tall, n), fits = steps.map((s) => fitCompact(wide, tall, n, lettersFor(s, 27, finger)));
+      rising(fits.map((f) => Math.round(f.z * 1000)));
+      fits.slice(0, 5).forEach((f, i) => assert.equal(f.z.toFixed(4), (usual.z * steps[i]).toFixed(4), at));
+      for (const f of fits) if (f.look !== "words") assert.ok((f.row * f.days * n) * f.z <= tall + 0.01, at);
+    }
+    const usual = fitMonth(wide, tall, 6), fits = steps.map((s) => fitMonth(wide, tall, 6, lettersFor(s, 27, finger)));
+    rising(fits.map((f) => Math.round(f.z * 1000)));
+    fits.slice(0, 5).forEach((f, i) => { assert.equal(f.z.toFixed(4), (usual.z * steps[i]).toFixed(4), at); assert.ok(f.weeks >= usual.weeks, at); });
+  }
+  assert.ok(fitCompact(...room(12, 6), 1, lettersFor(0.6)).days > fitCompact(...room(12, 6), 1).days, "more days when they're smaller");
+  assert.equal(fitCompact(...room(6, 3), 4, lettersFor(1.6)).shown, 2, "fewer people when they're larger, and \"and 2 more\"");
 });
 
 test("a month: weeks with titles, or dots with what's next where there's room", () => {

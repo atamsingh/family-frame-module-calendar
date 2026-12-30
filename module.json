@@ -2,7 +2,7 @@
   "id": "calendar",
   "name": "Calendar",
   "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Reads Google, Apple, Outlook and any other calendar with a private iCal link, and you can add plans that are kept on your frame.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "contract": 1,
   "views": [
     { "id": "compact", "sizes": ["12x3", "6x3", "12x4", "12x6", "8x3", "6x4", "12x2"], "min": "4x2", "max": "24x12" },

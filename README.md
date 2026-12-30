@@ -72,7 +72,7 @@ service may take some hours to put a change in.
 
 ## Views
 
-Drag a tile's corner to any size from the smallest to the largest. It shows more, or in larger letters, when there's more room.
+Drag a tile's corner to any size from the smallest to the largest. It shows more, or in larger letters, when there's more room. A tile's Text size makes them smaller, with more to see, or larger, with less.
 
 ![The views at the sizes to start with](docs/views.png)
 
