@@ -1,0 +1,278 @@
+// Checks the parts of the views that only think, and the setup screen. Run it with: node --test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { choose, dayName, lanesOf, mount, onDay, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
+
+const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
+const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
+const twelve = wordsFor({ clock: "12", week: "1" }), full = wordsFor({ clock: "24", week: "0" });
+
+test("times as people say them", () => {
+  const range = (a, b, w = twelve) => w.range(at(`2027-01-12T${a}`), at(`2027-01-12T${b}`));
+  assert.equal(range("09:00", "11:00"), "9 to 11 am");
+  assert.equal(range("09:30", "12:00"), "9:30 am to 12 pm");
+  assert.equal(range("12:15", "13:00"), "12:15 to 1 pm");
+  assert.equal(range("00:00", "00:30"), "12 to 12:30 am");
+  assert.equal(range("09:00", "09:00"), "9 am");
+  assert.equal(range("09:00", "11:00", full), "09:00 to 11:00");
+});
+
+test("a plan on each of its days", () => {
+  const night = plan("2027-01-12T22:00", "2027-01-14T06:00"), on = (d) => twelve.on(night, day(d));
+  assert.deepEqual([on("2027-01-12"), on("2027-01-13"), on("2027-01-14")], ["From 10 pm", "All day", "Until 6 am"]);
+  assert.equal(onDay(night, day("2027-01-15")), false);
+  assert.equal(onDay(plan("2027-01-12T22:00", "2027-01-13T00:00"), day("2027-01-13")), false);
+  assert.equal(onDay(plan("2027-01-13T00:00", "2027-01-13T00:00"), day("2027-01-13")), true);
+  assert.match(twelve.full(night, day("2027-01-12")), /^Tuesday.*10 pm to Thursday.*6 am$/);
+  assert.match(twelve.full(plan("2027-01-12T22:00", "2027-01-13T02:00"), day("2027-01-12")), /^Today, 10 pm to 2 am$/);
+});
+
+test("names of days, and what's usual somewhere", () => {
+  const today = day("2026-12-31");
+  assert.deepEqual([0, 1, -1].map((n) => dayName(today + n, today)), ["Today", "Tomorrow", "Yesterday"]);
+  assert.deepEqual(["en-US", "de-DE", "en-GB"].map((l) => wordsFor({}, l).first), [0, 1, 1]);
+  assert.deepEqual(["en-US", "de-DE", "en-CA"].map((l) => wordsFor({}, l).hour(15)), ["3 pm", "15:00", "3 pm"]);
+});
+
+test("busy until, through what follows right after, and free until", () => {
+  const plans = [plan("2027-01-12T09:00", "2027-01-12T10:00"), plan("2027-01-12T10:00", "2027-01-12T11:00"), plan("2027-01-12T10:30", "2027-01-12T10:45"), plan("2027-01-12T15:00", "2027-01-12T16:00")];
+  assert.deepEqual(untilWhen(plans, at("2027-01-12T09:30")), { busy: true, until: at("2027-01-12T11:00") });
+  assert.deepEqual(untilWhen(plans, at("2027-01-12T11:00")), { busy: false, until: at("2027-01-12T15:00") });
+  assert.deepEqual(untilWhen(plans, at("2027-01-12T16:00")), { busy: false, until: null });
+  assert.deepEqual(stretches(plans).map((s) => s.plans.length), [1, 2, 1]);
+});
+
+test("plans that overlap are next to each other", () => {
+  const spots = sideBySide([plan("2027-01-12T09:00", "2027-01-12T11:00"), plan("2027-01-12T10:00", "2027-01-12T12:00"), plan("2027-01-12T11:00", "2027-01-12T12:00"), plan("2027-01-12T14:00", "2027-01-12T15:00")]);
+  assert.deepEqual(spots.map((s) => [s.at, s.of]), [[0, 2], [1, 2], [0, 2], [0, 1]]);
+});
+
+test("the same plan in several calendars is one, but two hidden ones are two", () => {
+  const said = understand({
+    today: "2027-01-12", groups: [{ id: "a", name: "Sam" }, { id: "b", name: "Maya" }], calendars: [{ id: "1", group: "a", counts: true }, { id: "2", group: "b", counts: true }],
+    plans: ["1", "2"].flatMap((cal) => [{ id: `p${cal}`, cal, title: "Parents' evening", start: "2027-01-12T18:00", end: "2027-01-12T19:00" }, { id: `h${cal}`, cal, start: "2027-01-12T08:00", end: "2027-01-12T09:00" }]),
+  });
+  const all = choose(said.plans, () => true);
+  assert.deepEqual(all.map((p) => [p.title, p.groups.map((g) => g.name)]), [["Parents' evening", ["Sam", "Maya"]], [undefined, ["Sam"]], [undefined, ["Maya"]]]);
+  assert.equal(said.plans[0].groups.length, 1, "what came from the server stays as it was");
+  assert.deepEqual(choose(said.plans, (c) => c.group === "b").length, 2);
+});
+
+test("a week's plans in lines", () => {
+  const whole = (from, to) => plan(`${from}T00:00`, `${to}T00:00`, { allDay: true }), first = day("2027-01-10");
+  const lanes = lanesOf([whole("2027-01-08", "2027-01-12"), whole("2027-01-11", "2027-01-13"), whole("2027-01-13", "2027-01-20"), whole("2027-01-17", "2027-01-18"), plan("2027-01-12T23:00", "2027-01-13T00:00")], first);
+  assert.deepEqual(lanes.map((l) => [l.lane, l.from, l.to]), [[0, 0, 2], [1, 1, 3], [0, 2, 3], [0, 3, 7]]);
+});
+
+// ---- Setting up, with a stand-in for the page --------------------------------------------------------------------------------
+
+/** As much of an element as the views need to be drawn, pressed and typed in. */
+class Element extends EventTarget {
+  constructor(tag) {
+    super();
+    Object.assign(this, { tagName: tag, children: [], parent: null, attributes: {}, dataset: {}, value: "", checked: false, disabled: false, hidden: false, scrollTop: 0 });
+    this.style = { setProperty() {} };
+    this.classList = { add() {}, remove() {} };
+  }
+  setAttribute(name, value) { if (name in this) this[name] = value; else this.attributes[name] = String(value); }
+  append(...more) { for (const e of more) { if (e instanceof Element) e.parent = this; this.children.push(e); } }
+  replaceChildren(...more) { for (const e of this.children) if (e instanceof Element) e.parent = null; this.children = []; this.append(...more.filter((e) => e !== "")); }
+  get childElementCount() { return this.children.filter((e) => e instanceof Element).length; }
+  get textContent() { return this.children.map((e) => e.textContent ?? e).join(""); }
+  get all() { return this.children.flatMap((e) => (e instanceof Element ? [e, ...e.all] : [])); }
+  matches(one) { return one[0] === "#" ? this.attributes.id === one.slice(1) : one[0] === "." ? one.slice(1).split(".").every((c) => this.attributes.class?.split(" ").includes(c)) : one === "[data-key]" ? !!this.dataset.key : this.tagName === one; }
+  querySelectorAll(some) { return this.all.filter((e) => some.split(", ").some((one) => e.matches(one))); }
+  querySelector(some) { return this.querySelectorAll(some)[0] ?? null; }
+  getRootNode() { return { activeElement: null }; }
+  scrollIntoView() {}
+  focus() {}
+}
+globalThis.document = { hidden: false, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag) };
+const page = new EventTarget(); // for `pointerup` anywhere
+globalThis.addEventListener = page.addEventListener.bind(page);
+globalThis.removeEventListener = page.removeEventListener.bind(page);
+
+const soon = () => new Promise((ok) => setTimeout(ok, 5));
+const groups = [{ id: "person:1", name: "Sam", color: "#b4552d", person: true }, { id: "everyone", name: "Everyone", color: "#5b6470" }];
+const link = { id: "c1", kind: "link", name: "Sam's work", group: "person:1", counts: true, titles: true, found: 12, skipped: 0 };
+
+/** Mounts a view, and gives what the tests need. `known` is what the server half says, and can change. */
+async function show(t, view, known = { calendars: [] }, more = {}) {
+  const el = new Element("div"), did = [], sent = [];
+  let refresh;
+  const frame = {
+    view, settings: {}, opened: null, example: false, face: () => null, onRefresh: (handler) => { refresh = handler; },
+    openSetup: () => did.push("setup"), openFull: () => did.push("full"), close: () => did.push("close"),
+    call: async (path, body) => {
+      if (body) { sent.push({ path, body }); return { id: "new", found: 3, skipped: 0 }; }
+      if (known.down) throw new Error("Can't reach your frame.");
+      return path === "setup" ? { today: "2027-01-12", groups, colors: ["#3f7a2c"], calendars: known.calendars } : { today: "2027-01-12", timezone: "UTC", groups, calendars: known.calendars, plans: [], any: known.calendars.length > 0, loading: false };
+    },
+    ...more,
+  };
+  const leave = mount(el, frame);
+  let here = true;
+  const away = () => { if (here) leave(); here = false; };
+  t.after(away);
+  await soon();
+  const button = (label) => el.all.find((e) => e.tagName === "button" && (e.attributes["aria-label"] === label || e.textContent.includes(label)));
+  return {
+    el, did, sent, away, button, titles: () => el.querySelectorAll("h1, h2").map((e) => e.textContent),
+    press(label) { assert.ok(button(label), `there's a button "${label}"`); button(label).dispatchEvent(new Event("click")); },
+    type(id, text) { const field = el.querySelector(`#${id}`); field.value = text; field.dispatchEvent(new Event("input")); },
+    async refresh() { refresh(); await soon(); },
+  };
+}
+
+test("setting up opens to the list, without a title or a way back of its own", async (t) => {
+  const { el, titles, button, did, press } = await show(t, "setup", { calendars: [link] });
+  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.match(el.textContent, /Sam's workFor Sam\. 12 plans/);
+  assert.equal(button("Back"), undefined);
+  press("Done");
+  assert.deepEqual(did, ["close"]);
+});
+
+test("everything that leads to setting up asks the frame for it", async (t) => {
+  for (const [view, label] of [["compact", "Tap to add one"], ["standard", "Tap to add one"], ["page", "Set up calendars"], ["page", "Add a calendar"]]) {
+    const { press, did } = await show(t, view);
+    press(label);
+    assert.deepEqual(did, ["setup"], `${view}: ${label}`);
+  }
+});
+
+test("a refresh changes the list, and never a form", async (t) => {
+  const known = { calendars: [link] }, { el, press, type, refresh, titles } = await show(t, "setup", known);
+  known.calendars = [link, { ...link, id: "c2", name: "Swimming" }];
+  await refresh();
+  assert.match(el.textContent, /Swimming/);
+  press("Add a calendar");
+  type("name", "Work");
+  type("link", "https://calendar.example/sam.ics");
+  const field = el.querySelector("#name");
+  await refresh();
+  assert.equal(el.querySelector("#name"), field, "it's still the same field");
+  assert.equal(el.querySelector("#link").value, "https://calendar.example/sam.ics");
+  press("Cancel");
+  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+});
+
+test("a refresh waits for a finger to let go of the list", async (t) => {
+  const known = { calendars: [link] }, { el, refresh } = await show(t, "setup", known);
+  el.dispatchEvent(new Event("pointerdown"));
+  known.calendars = [];
+  await refresh();
+  assert.match(el.textContent, /Sam's work/);
+  page.dispatchEvent(new Event("pointerup"));
+  await soon();
+  assert.doesNotMatch(el.textContent, /Sam's work/);
+});
+
+test("what's half typed is there when it's opened again, but not the link", async (t) => {
+  const first = await show(t, "setup");
+  first.press("Add a calendar");
+  first.type("name", "Work");
+  first.type("link", "https://calendar.example/sam.ics");
+  first.away();
+  const { el, press, sent, titles } = await show(t, "setup");
+  assert.equal(el.querySelector("#name").value, "Work");
+  assert.equal(el.querySelector("#link").value, "");
+  assert.match(el.textContent, /Paste the link again/);
+  press("Sam");
+  press("Save");
+  assert.match(el.textContent, /Paste the calendar's link\./);
+  assert.equal(sent.length, 0);
+  press("Cancel");
+  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+});
+
+test("a group made from inside a form comes back to it", async (t) => {
+  const { el, press, type, sent, titles } = await show(t, "setup");
+  press("Add a calendar");
+  type("name", "Work");
+  type("link", "https://calendar.example/sam.ics");
+  press("New group");
+  assert.deepEqual(titles(), ["A new group"]);
+  type("name", "School");
+  press("Save");
+  await soon();
+  assert.deepEqual(titles(), ["Add a calendar"]);
+  assert.equal(el.querySelector("#link").value, "https://calendar.example/sam.ics");
+  press("Save");
+  await soon();
+  assert.deepEqual(sent.map((s) => [s.path, s.body.name, s.body.group]), [["group", "School", undefined], ["calendar", "Work", "new"]]);
+  assert.match(el.textContent, /Work: 3 plans found\./);
+});
+
+test("when the frame can't be reached it says so, and what's half typed comes back later", async (t) => {
+  const known = { calendars: [], down: true }, { el, press, refresh, away } = await show(t, "setup", known);
+  assert.match(el.textContent, /Can't reach your frame\./);
+  known.down = false;
+  await refresh();
+  press("Add a group");
+  away();
+  known.down = true;
+  const again = await show(t, "setup", known);
+  assert.match(again.el.textContent, /Can't reach your frame\./);
+  known.down = false;
+  await again.refresh();
+  assert.deepEqual(again.titles(), ["A new group"]);
+  again.press("Cancel");
+});
+
+/** Fills in a new calendar and presses Save. The answer comes when the test says so. */
+async function saving(t, known) {
+  let answer;
+  const call = (path, body) => (body ? new Promise((ok, no) => { answer = { ok, no }; }) : Promise.resolve({ today: "2027-01-12", groups, colors: ["#3f7a2c"], calendars: known.calendars }));
+  const first = await show(t, "setup", known, { call });
+  first.press("Add a calendar");
+  first.type("name", "Work");
+  first.type("link", "https://calendar.example/sam.ics");
+  first.press("Sam");
+  first.press("Save");
+  return { first, call, done() { known.calendars = [link]; answer.ok({ id: "c1", found: 12, skipped: 0 }); return soon(); }, fail(text) { answer.no(new Error(text)); return soon(); } };
+}
+
+test("a calendar saved after someone left doesn't leave its form behind", async (t) => {
+  const known = { calendars: [] }, { first, done } = await saving(t, known);
+  first.away();
+  await done();
+  const { el, titles } = await show(t, "setup", known);
+  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.match(el.textContent, /Sam's work/);
+});
+
+test("coming back while it's still saving shows that, and then the list", async (t) => {
+  const known = { calendars: [] }, { first, call, done } = await saving(t, known);
+  first.away();
+  const { el, titles, button } = await show(t, "setup", known, { call });
+  assert.equal(button("One moment").disabled ?? button("One moment").attributes.disabled !== undefined, true);
+  assert.match(el.textContent, /Reading the calendar/);
+  assert.doesNotMatch(el.textContent, /Paste the link again/);
+  await done();
+  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.match(el.textContent, /Work: 12 plans found\./);
+});
+
+test("when saving goes wrong after someone left, the form is there with what went wrong", async (t) => {
+  const known = { calendars: [] }, { first, fail } = await saving(t, known);
+  first.away();
+  await fail("That link doesn't work.");
+  const { el, press } = await show(t, "setup", known);
+  assert.equal(el.querySelector("#name").value, "Work");
+  assert.match(el.textContent, /That link doesn't work\./);
+  press("Cancel");
+});
+
+test("Cancel while it's saving stays cancelled, also for the next form", async (t) => {
+  const known = { calendars: [] }, { first, done } = await saving(t, known);
+  first.press("Cancel");
+  first.press("Add a calendar");
+  first.type("name", "Swimming");
+  await done();
+  assert.equal(first.el.querySelector("#name").value, "Swimming");
+  assert.ok(first.button("Save"));
+  first.press("Cancel");
+  await soon();
+  assert.match(first.el.textContent, /Sam's work/);
+});

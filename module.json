@@ -1,0 +1,34 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Reads Google, Apple, Outlook and any other calendar with a private iCal link. It only looks, and changes nothing.",
+  "version": "1.0.0",
+  "contract": 1,
+  "views": [
+    { "id": "compact", "sizes": ["12x3", "6x3", "12x4", "12x6", "8x3", "6x4", "12x2"] },
+    { "id": "standard", "sizes": ["12x8", "6x6", "12x12", "12x6", "8x8", "8x6", "6x8", "6x4", "4x6", "4x4"] },
+    { "id": "page", "sizes": ["full"] },
+    { "id": "setup", "sizes": ["setup"] }
+  ],
+  "settings": [
+    { "id": "look", "label": "Look", "type": "choice", "views": ["standard"], "options": [
+      { "value": "month", "label": "Month" },
+      { "value": "days", "label": "Days, with hours" },
+      { "value": "list", "label": "List" }
+    ] },
+    { "id": "groups", "label": "People and groups", "type": "lookup", "from": "groups", "several": true, "views": ["compact", "standard"], "hint": "Who and what this tile shows. Empty shows all of them." },
+    { "id": "week", "label": "First day of the week", "type": "choice", "views": ["standard", "page"], "options": [
+      { "value": "auto", "label": "What's usual on this screen" },
+      { "value": "0", "label": "Sunday" },
+      { "value": "1", "label": "Monday" },
+      { "value": "6", "label": "Saturday" }
+    ] },
+    { "id": "clock", "label": "Hours", "type": "choice", "options": [
+      { "value": "auto", "label": "Same as this screen" },
+      { "value": "12", "label": "12 hour (3 pm)" },
+      { "value": "24", "label": "24 hour (15:00)" }
+    ] }
+  ],
+  "reads": ["calendar.entry"],
+  "listens": ["calendar.entry.set", "calendar.entry.removed"]
+}
