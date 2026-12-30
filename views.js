@@ -314,7 +314,6 @@ function emptyWords(data, problem, shown) {
   if (!shown) return ["No calendars here", "Choose others in this tile's settings"];
   return null;
 }
-const emptyBox = (say, act) => h(act ? "button" : "div", { class: "empty", onclick: act }, say[0] && h("b", null, say[0]), say[1] && h("span", null, say[1]));
 
 const BASE = `
   *, ::before, ::after { box-sizing: border-box; }
@@ -360,7 +359,7 @@ function hoursGrid({ columns, words, now, today, hourHeight, side, open, chosen 
   grid.append(h("span"));
   for (const { day, plans, label } of columns) {
     const col = h("div", { class: "col", role: "group", "aria-label": label }), a = day * DAY, b = a + DAY;
-    const timed = plans.filter((p) => !p.allDay && onDay(p, day) && !(p.from <= a && p.to >= b)).map((p) => ({ ...p, from: Math.max(a, p.from), to: Math.min(b, p.to), real: p }));
+    const timed = plans.filter((p) => !p.allDay && onDay(p, day) && !(p.from <= a && p.to >= b)).map((p) => ({ ...p, from: Math.max(a, p.from), to: Math.min(b, p.to), real: p.real ?? p }));
     const button = (p, props, ...inside) => h("button", { ...props, key: `${label}${p.key}`, "aria-pressed": chosen ? String(chosen === p.key) : null, "aria-label": `${titleOf(p)}, ${words.range(p.real.from, p.real.to)}`, onclick: () => open(p.real) }, inside);
     // Regular hours are behind the plans, so that a day at work still shows its meetings. Their title goes where there's none.
     const front = stretches(timed.filter((x) => !x.hours)), little = 75 / hourHeight;
@@ -384,45 +383,157 @@ function firstHour(columns, now, today) {
   return Math.max(0, Math.min(8 * 60, ...starts) / 60 - 0.6);
 }
 
+// ---- Fitting a tile's room ---------------------------------------------------------------------------------------------------
+//
+// These only count, in `em`: `wide` and `tall` are the room there is, and `z` is how much larger the letters get. Larger letters
+// come first, up to what's pleasant, and then more to see.
+
+const between = (least, n, most) => Math.max(least, Math.min(n, most));
+const sum = (list) => list.reduce((n, x) => n + x, 0);
+/** From large to small. */
+const sizesFrom = (most, least = 1) => { const out = []; for (let z = most; z > least; z -= 0.1) out.push(z); return [...out, least]; };
+
+const TWO = 2.35; // how tall a row is that has something under the name
+/**
+ * How the compact tile shows `n` groups: `bars` next to the names ("beside") or under them ("above"), or only `words` when a bar
+ * would be too small to read. With one group, each row is a day, and else each day has its groups under it.
+ */
+export function fitCompact(wide, tall, n) {
+  const hours = 1.2, title = 1.7, one = n === 1;
+  const bars = (z, look, row, days) => {
+    const w = wide / z, t = tall / z, per = one ? 1 : n;
+    if (look === "beside" ? w < 18 : w < 11.5) return null;
+    // Low tiles have the title and the hours on one line, and the lowest only the bars.
+    const line = t < 7, head = line ? (t - 1.4 >= per * days * row ? 1.4 : 0) : hours + title * (one ? 1 : days);
+    const each = (t - head) / (per * days);
+    return each >= row ? { look, z, days, row: each, title: head > 0, line } : null;
+  };
+  const looks = (z) => (wide / z >= 28 || (z === 1 && wide >= 18) ? [["beside", wide / z >= 32 ? 1.65 : TWO, TWO]] : []).concat(wide / z >= 14 || z === 1 ? [["above", 3.4, 3.6]] : []);
+  // Tomorrow too when there's room, and more days when they can be larger. Else today, as large as it goes.
+  for (const z of sizesFrom(1.7)) for (const [look, least, good] of looks(z)) {
+    for (let days = 7; days > 1; days--) { const it = bars(z, look, days > 2 ? good : least, days); if (it) return it; }
+  }
+  for (const z of sizesFrom(1.7)) for (const [look, , good] of looks(z)) { const it = bars(z, look, good, 1); if (it) return it; }
+  const small = bars(1, "beside", 1.3, 1) ?? bars(1, "above", 3.2, 1);
+  if (small) return small;
+
+  // Only words: who, and until when. On two lines, or on one.
+  const kinds = [{ two: true, w: 8.6, h: 2.5 }, { two: false, w: 12, h: 1.45 }, { two: false, brief: true, w: 8.6, h: 1.45 }], gap = 0.8;
+  const words = (z, k) => { const columns = Math.max(1, Math.floor((wide / z + gap) / (k.w + gap))), rows = Math.floor(tall / z / k.h); return { look: "words", z, two: k.two, brief: !!k.brief, columns, rows, room: wide / z >= k.w ? columns * rows : 0 }; };
+  for (const brief of [false, true]) for (const z of sizesFrom(2.2)) for (const k of kinds.filter((k) => !!k.brief === brief)) { const it = words(z, k); if (it.room >= n) return { ...it, columns: Math.min(it.columns, Math.ceil(n / Math.min(n, it.rows))), shown: n }; }
+  const close = kinds.slice(1).map((k) => words(1, { ...k, h: 1.3 })), it = close.find((k) => k.room >= n) ?? close.sort((a, b) => b.room - a.room)[0];
+  if (it.room >= n) return { ...it, shown: n };
+  return { ...it, shown: Math.max(1, it.room - 1) }; // the last place is for "and 3 more"
+}
+
+/**
+ * Divides days over columns, whole rows only. Each has the height of its `head` and of its `items`, and `more` is the height of "and
+ * 3 more". Gives for each column its `parts`: which day, and which of its items. A day that's cut says how many are `left` out.
+ */
+export function pack(days, tall, columns, more) {
+  const out = [[]];
+  let left = tall, whole = true;
+  const next = () => { out.push([]); left = tall; };
+  days: for (const [day, { head, items }] of days.entries()) {
+    const all = head + sum(items), last = () => out.length === columns;
+    const starts = () => all <= left || head + items[0] + (last() ? more : 0) <= left;
+    if (all > left && !last() && (all <= tall || !starts())) next();
+    if (!starts() && out.at(-1).length) { whole = false; break; }
+    let part = { day, from: 0, to: 0, left: 0 };
+    out.at(-1).push(part);
+    left -= head;
+    for (let i = 0; i < items.length; i++) {
+      if (sum(items.slice(i)) > left && items[i] + (last() ? more : 0) > left) {
+        if (last()) { part.left = items.length - i; whole = false; break days; }
+        next();
+        out.at(-1).push(part = { day, from: i, to: i, left: 0 });
+        left -= head;
+      }
+      left -= items[i];
+      part.to = i + 1;
+    }
+  }
+  return { columns: out, whole, used: out.length > 1 ? tall : tall - left };
+}
+
+/** Which hours a tile shows in `tall`: everything that's planned when that fits, and more when there's room. Or else from about now on. */
+export function hoursFor(spans, tall, now = null) {
+  let from = Math.floor(Math.min(8 * 60, now ?? DAY, ...spans.map((s) => s[0])) / 60), to = Math.min(24, Math.ceil(Math.max(18 * 60, now ?? 0, ...spans.map((s) => s[1])) / 60));
+  const most = Math.floor(tall / 1.4);
+  if (to - from > most) { from = between(from, now === null ? from : Math.floor(now / 60) - 1, to - most); return [from, from + most]; }
+  while (tall / (to - from) > 3 && to - from < 24) { if (to < 22 || from === 0) to++; else from--; }
+  return [from, to];
+}
+
+/** What a tile says when there are no plans to draw: today's date like on a paper calendar, so that it's worth looking at anyway. */
+const LEAF = `
+  .bare { width: 100%; height: 100%; container-type: size; }
+  .bare > * { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: inherit; padding: 3cqmin 4cqw; gap: 3cqmin 4cqw; flex-direction: column; }
+  .leaf { --h: min(56cqh, 84cqw, 26em); flex: none; width: calc(var(--h) * .95); height: var(--h); border-radius: calc(var(--h) * .1); overflow: hidden; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); display: grid; grid-template-rows: 24% 1fr auto; text-align: center; }
+  .leaf i { font: 600 calc(var(--h) * .13)/1 var(--font); display: grid; place-content: center; background: var(--accent); color: var(--on-accent); } .leaf b { font: 700 calc(var(--h) * .46)/1 var(--font-display); align-self: center; } .leaf small { font-size: calc(var(--h) * .12); line-height: 1; padding-bottom: calc(var(--h) * .09); color: var(--dim); }
+  .say { display: grid; gap: .25em; font-size: clamp(1em, min(6cqh, 7.6cqw), 3.8em); line-height: 1.25; text-wrap: balance; min-width: 0; } .say b { font: 700 1.2em/1.15 var(--font-display); } .say span { color: var(--dim); }
+  @container (min-aspect-ratio: 5/4) { .bare > * { flex-direction: row; } .leaf { --h: min(82cqh, 36cqw, 26em); } .say { text-align: start; font-size: clamp(.85em, min(21cqh, 4.8cqw), 3.8em); } }
+  @container (max-width: 15em) and (min-aspect-ratio: 5/4) { .leaf { --h: min(78cqh, 34cqw); } }
+  .alone .leaf { --h: min(94cqh, 94cqw, 26em); }
+  @container (max-width: 10.5em) { .leaf { --h: min(42cqh, 84cqw); } }
+  @container ((max-width: 10.5em) and (max-height: 10.5em)) or ((max-width: 15em) and (max-height: 8em)) { .bare:not(.alone) .leaf { display: none; } .say { font-size: 1.15em; } }
+  @container (max-height: 8em) { .leaf { grid-template-rows: 30% 1fr; } .leaf small { display: none; } .leaf i { font-size: calc(var(--h) * .17); } .leaf b { font-size: calc(var(--h) * .52); } }
+`;
+const leafFor = (day) => h("div", { class: "leaf", "aria-hidden": "true" }, h("i", null, dated(day, { weekday: "long" })), h("b", null, dated(day, { day: "numeric" })), h("small", null, dated(day, { month: "long" })));
+const bare = (day, say, act) => h("div", { class: `bare${say.length ? "" : " alone"}` }, h("button", { onclick: act }, leafFor(day), say.length > 0 && h("div", { class: "say" }, h("b", null, say[0]), say[1] && h("span", null, say[1]))));
+/** Today, before the server half has said it. */
+const todayHere = () => dayOf(-new Date().getTimezoneOffset() + Date.now() / 60_000);
+/** How large a tile's room is, in letters of the usual size. */
+function roomIn(root) {
+  root.style.setProperty("--z", 1);
+  const s = getComputedStyle(root), em = parseFloat(s.fontSize) || 16;
+  return { em, wide: (root.clientWidth - (parseFloat(s.paddingLeft) || 0) * 2) / em, tall: (root.clientHeight - (parseFloat(s.paddingTop) || 0) - (parseFloat(s.paddingBottom) || 0)) / em };
+}
+/** Letters that arrive late have another width, so what was measured is wrong. Gives what stops it. */
+function onFonts(act) {
+  document.fonts?.addEventListener("loadingdone", act);
+  return () => document.fonts?.removeEventListener("loadingdone", act);
+}
+
 // ---- Compact: who's busy, and when -----------------------------------------------------------------------------------------
 
 const COMPACT = `
-  .compact { position: relative; height: 100%; padding: .5em .7em .4em; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
-  .days { min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: .3em; overflow: hidden auto; scrollbar-width: none; }
-  .day { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-  .title { justify-self: start; display: flex; align-items: baseline; gap: .5em; padding: .1em .2em; margin-left: -.2em; border-radius: .3em; line-height: 1.3; max-width: 100%; white-space: nowrap; overflow: hidden; }
-  .title b { font: 700 1.1em/1.3 var(--font-display); } .title span { color: var(--dim); font-size: .85em; overflow: hidden; text-overflow: ellipsis; }
-  .bars { min-height: 0; display: grid; grid-auto-rows: minmax(var(--row), 3.2em); align-content: start; gap: .2em; overflow: hidden auto; scrollbar-width: none; }
-  .row { min-height: 0; display: grid; grid-template-columns: var(--who) minmax(0, 1fr); align-items: stretch; }
-  .who { min-width: 0; display: flex; align-items: center; gap: .4em; padding-right: .5em; line-height: 1.12; }
+  .compact { position: relative; height: 100%; font-size: calc(var(--z, 1) * 1em); padding: calc(.45em / var(--z, 1)) calc(.65em / var(--z, 1)); overflow: hidden; }
+  .title { display: flex; align-items: baseline; gap: .5em; height: 1.7em; padding: 0 .2em; margin-left: -.2em; border-radius: .3em; line-height: 1.6; max-width: 100%; white-space: nowrap; overflow: hidden; }
+  .title b { font: 700 1.1em/1.4 var(--font-display); } .title span { color: var(--dim); font-size: .85em; overflow: hidden; text-overflow: ellipsis; }
+  .row { height: var(--row); padding-bottom: .2em; display: grid; grid-template-columns: var(--who) minmax(0, 1fr); }
+  .who { min-width: 0; display: flex; align-items: center; gap: .4em; padding-right: .5em; line-height: 1.15; border-radius: .3em; }
   .who .ff-face { flex: none; font-size: .8em; }
-  .who div { min-width: 0; display: flex; } .who b, .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .who b { font-weight: 600; } .who small { font-size: .8em; color: var(--dim); } .who small.on { color: var(--ink); }
-  .wide .who div { gap: .5em; align-items: baseline; flex: 1; justify-content: space-between; } .narrow:not(.tight) .who div { flex-direction: column; }
-  .narrow .who .ff-face { display: none; } .tight .who div { flex: 1; flex-direction: row; gap: .3em; align-items: baseline; justify-content: space-between; } .tight .who small { flex: none; }
-  .low { grid-template-rows: minmax(0, 1fr); } .low .scale { position: absolute; top: .85em; left: .7em; right: .7em; } .low .title span { display: none; }
-  .narrow .who { border-left: .22em solid var(--c); padding-left: .35em; margin-block: .15em; }
+  .who div { flex: 1; min-width: 0; display: flex; gap: 0 .5em; align-items: baseline; justify-content: space-between; } .who b, .who small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who b { font-weight: 600; } .who small { flex: none; max-width: 100%; font-size: .8em; color: var(--dim); } .who small.on { color: var(--ink); }
+  .two .who div { flex-direction: column; justify-content: center; align-items: stretch; } .two .who b { font-size: 1.05em; } .two .who small { font-size: .85em; }
+  .thin .who .ff-face, .only .who .ff-face { display: none; } .thin .who { border-left: .22em solid var(--c); padding-left: .35em; margin-block: .1em; }
+  .above .row { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1.45em minmax(0, 1fr); padding-bottom: .45em; } .above .who { padding-right: .1em; }
   .bar { position: relative; min-width: 0; border-radius: .35em; background: color-mix(in srgb, var(--line) 42%, transparent); overflow: hidden; cursor: pointer; }
   .bar .line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); pointer-events: none; }
-  .chunk { position: absolute; top: 0; bottom: 0; min-width: .3em; background: var(--c); color: #fff; border-radius: .3em; overflow: hidden; padding: 0 .4em; font-size: .85em; line-height: 1.15; text-align: left; white-space: nowrap; text-overflow: ellipsis; box-shadow: 0 0 0 1px color-mix(in srgb, #fff 40%, transparent); }
+  .chunk { position: absolute; min-width: .3em; background: var(--c); color: #fff; border-radius: .3em; overflow: hidden; padding: 0 .4em; font-size: .85em; line-height: 1.2; text-align: left; box-shadow: 0 0 0 1px color-mix(in srgb, #fff 40%, transparent); display: flex; flex-direction: column; justify-content: center; }
+  .chunk b, .chunk small { flex: none; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chunk small { font-size: .88em; opacity: .9; }
+  .chunk.tall b { white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
   .chunk.usual { background: color-mix(in srgb, var(--c) 26%, transparent); color: var(--ink); box-shadow: none; }
   .chunk.little { padding: 0; }
   .chunk:focus-visible { outline-offset: -.16em; outline-color: currentColor; }
-  .bar .nowline { border-top: 0; height: auto; top: 0; bottom: 0; border-left: .14em solid var(--danger); } 
-  .past { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--card) 45%, transparent); pointer-events: none; }
-  .scale { position: relative; height: 1.15em; margin-left: var(--who); color: var(--dim); font-size: 1em; }
-  .scale span { position: absolute; top: .1em; font-size: .75em; transform: translateX(-50%); white-space: nowrap; }
+  .bar .nowline { border-top: 0; height: auto; top: 0; bottom: 0; border-left: .14em solid var(--danger); }
+  .scale { position: relative; height: 1.2em; margin-left: var(--who); color: var(--dim); }
+  .scale span { position: absolute; top: .15em; font-size: .75em; line-height: 1.2; transform: translateX(-50%); white-space: nowrap; }
+  .line .title { height: 1.4em; line-height: 1.3; } .line .title span { display: none; } .line .scale { position: absolute; top: .55em; left: calc(.65em / var(--z, 1)); right: calc(.65em / var(--z, 1)); pointer-events: none; }
+  .words { height: 100%; display: grid; grid-auto-flow: column; gap: 0 .8em; grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--columns), minmax(0, 1fr)); }
+  .words .who { padding-right: 0; } .words .and { color: var(--dim); font-size: .9em; }
   .tell { position: absolute; z-index: 3; left: var(--who); right: 0; margin: 0 .7em; padding: .4em .7em; border-radius: .4em; background: var(--accent); color: var(--on-accent); line-height: 1.3; display: grid; gap: .1em; box-shadow: 0 .2em .7em rgb(0 0 0 / .3); pointer-events: none; }
   .tell p { display: flex; gap: .6em; justify-content: space-between; } .tell b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tell span { flex: none; }
-  .narrow .tell { left: 0; }
+  .thin .tell, .above .tell { left: 0; }
   @media (prefers-reduced-motion: no-preference) { .tell { animation: in .15s ease-out; } @keyframes in { from { opacity: 0; translate: 0 -.2em; } } }
-  @media (pointer: coarse) { .compact { font-size: max(1em, 13px); } .title { min-height: 32px; align-items: center; } .bars { grid-auto-rows: minmax(max(var(--row), 32px), 3.2em); } }
+  @media (pointer: coarse) { .compact { font-size: max(calc(var(--z, 1) * 1em), 13px); } }
 `;
 
 function mountCompact(el, frame) {
   const words = wordsFor(frame.settings), wanted = new Set((frame.settings.groups ?? []).map((g) => g.value));
   const root = h("div", { class: "compact" });
-  el.replaceChildren(h("style", null, BASE + COMPACT), root);
+  el.replaceChildren(h("style", null, BASE + LEAF + COMPACT), root);
   let telling = null, hush = null;
 
   /** "Free until 3 pm". For everyone together it's about plans: that nothing is shared doesn't make everyone free. */
@@ -445,34 +556,49 @@ function mountCompact(el, frame) {
   function draw(data, problem) {
     if (telling) return; // it's for a few seconds, and then everything is drawn again
     const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [];
-    const say = emptyWords(data, problem, groups.length);
-    if (say) return root.replaceChildren(emptyBox(say, () => (data && !data.any ? frame.openSetup() : frame.openFull())));
-    const em = parseFloat(getComputedStyle(root).fontSize) || 16, wide = root.clientWidth / em, tall = root.clientHeight / em - 0.9;
-    const narrow = wide < 28, side = narrow ? 7.4 : wide < 34 ? 11.5 : 13.5, low = tall < 7;
-    // Two lines next to a bar when they fit, or else a name and one word.
-    const roomy = tall - 1.5 - (low ? 0 : 1.2) >= groups.length * 2.3, row = narrow && roomy ? 2.1 : 1.3;
-    root.className = `compact ${narrow ? "narrow" : "wide"}${narrow && !roomy ? " tight" : ""}${low ? " low" : ""}`;
-    root.style.setProperty("--who", `${side}em`);
-    root.style.setProperty("--row", `${row}em`);
-    const now = feed.now(), two = 2 * (1.6 + groups.length * (row + (narrow ? 0.2 : 0.35))) + 1.5 <= tall;
-    const days = two ? [data.today, data.today + 1] : [data.today];
+    const say = emptyWords(data, problem, groups.length), room = roomIn(root);
+    if (say) { root.className = "compact"; return root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); }
+    const fit = fitCompact(room.wide, room.tall, groups.length), wide = room.wide / fit.z, now = feed.now(), page = (day) => frame.openFull({ day: dayText(day) });
+    const of = (g) => data.plans.filter((p) => p.busy && p.groups[0].id === g.id), nowSays = (g) => status(g, of(g), now, (data.today + 1) * DAY);
+    const label = (g, name, text, brief = text) => [who(frame, g), h("div", null, h("b", null, name), h("small", { class: text.startsWith("Busy") ? "on" : "" }, brief))];
+    root.style.setProperty("--z", fit.z);
 
-    const busy = (g, day) => data.plans.filter((p) => p.busy && p.groups[0].id === g.id && onDay(p, day)).map((p) => ({ ...p, a: Math.max(0, p.from - day * DAY), b: Math.min(DAY, p.to - day * DAY) }));
+    if (fit.look === "words") {
+      const missing = groups.length - fit.shown;
+      root.className = `compact${fit.two ? " two" : ""}${wide / fit.columns < 10 ? " thin" : ""}`;
+      return root.replaceChildren(h("div", { class: "words", style: { "--columns": fit.columns, "--rows": Math.ceil((fit.shown + !!missing) / fit.columns) } },
+        groups.slice(0, fit.shown).map((g) => h("button", { class: "who", key: g.id, style: { "--c": g.color }, "aria-label": `${g.name}: ${nowSays(g)}`, onclick: () => page(data.today) }, label(g, g.name, nowSays(g), fit.brief ? nowSays(g).replace(/^Busy u/, "U").replace(/^(Free|Nothing) .*/, "$1") : undefined))),
+        missing > 0 && h("button", { class: "who and", onclick: () => page(data.today) }, `and ${missing} more`)));
+    }
+
+    const only = groups.length === 1 ? groups[0] : null;
+    const above = fit.look === "above", thin = !above && wide < 28, two = !above && fit.row >= TWO, side = above ? 0 : thin ? (two ? 8.6 : 7.2) : two ? 10 : 14.2;
+    root.className = `compact ${fit.look}${thin ? " thin" : ""}${two ? " two" : ""}${fit.line ? " line" : ""}${only && fit.title ? " only" : ""}`;
+    root.style.setProperty("--who", `${side}em`);
+    root.style.setProperty("--row", `${fit.row}em`);
+    const days = Array.from({ length: fit.days }, (_, i) => data.today + i), high = (fit.row - (above ? 1.9 : 0.2)) / 0.85; // of a bar, in its own letters
+
+    const busy = (g, day) => of(g).filter((p) => onDay(p, day)).map((p) => ({ ...p, a: Math.max(0, p.from - day * DAY), b: Math.min(DAY, p.to - day * DAY) }));
     let from = 7 * 60, to = 22 * 60;
     for (const day of days) for (const g of groups) for (const p of busy(g, day)) { from = Math.min(from, p.a); to = Math.max(to, p.b); }
     from = Math.floor(Math.min(from, now % DAY) / 60) * 60;
     to = Math.ceil(Math.max(to, (now % DAY) + 1) / 60) * 60;
-    const x = (min) => ((min - from) / (to - from)) * 100, barWide = wide - 1.4 - side;
+    const x = (min) => ((min - from) / (to - from)) * 100, barWide = wide - side;
     const step = [1, 2, 3, 4, 6].find((s) => (barWide / ((to - from) / 60)) * s > 3) ?? 6, marks = [];
-    for (let m = Math.ceil(from / 60 / step) * step; m * 60 < to; m += step) if (x(m * 60) > 2 && x(m * 60) < 97) marks.push(m);
+    for (let m = Math.ceil(from / 60 / step) * step; m * 60 < to; m += step) if (x(m * 60) > (fit.line && above ? 40 : 3) && x(m * 60) < 96) marks.push(m);
 
     const drawBar = (g, day) => {
       const mine = busy(g, day), first = day * DAY;
       const bar = h("div", { class: "bar", style: { "--c": g.color } }, marks.map((m) => h("span", { class: "line", style: { left: `${x(m * 60)}%` } })));
       const about = (list) => list.slice(0, 4).map((p) => h("p", null, h("b", null, titleOf(p)), h("span", null, words.on(p, day)))).concat(list.length > 4 ? [h("p", null, `and ${list.length - 4} more`)] : [], [h("p", null, h("span", null, g.name))]);
       const join = (list) => stretches(list.map((p) => ({ ...p, from: p.a, to: p.b, real: p }))).map((s) => ({ a: s.from, b: s.to, plans: s.plans.map((p) => p.real) }));
+      // Plans at the same time are under each other in a bar that's tall enough, and one piece in a lower one.
+      const apart = (s) => {
+        const spots = sideBySide(s.plans.map((p) => ({ ...p, from: p.a, to: p.b, real: p })), 0), lanes = Math.max(...spots.map((q) => q.of));
+        return lanes > 1 && high / lanes >= 1.3 ? spots.map((q) => ({ a: q.plan.a, b: q.plan.b, plans: [q.plan.real], at: q.at, lanes: q.of })) : [s];
+      };
       const chunk = (s, usual) => {
-        const across = ((s.b - s.a) / (to - from)) * barWide, title = s.plans.map(titleOf).filter((t, i, all) => all.indexOf(t) === i).join(", ");
+        const across = ((s.b - s.a) / (to - from)) * barWide, title = s.plans.map(titleOf).filter((t, i, all) => all.indexOf(t) === i).join(", "), { at = 0, lanes = 1 } = s, lines = Math.max(1, Math.floor((high / lanes - 0.4) / 1.2));
         // The title of regular hours goes where no plan is in front of it.
         let clear = 0, room = across;
         if (usual) {
@@ -480,10 +606,11 @@ function mountCompact(el, frame) {
           const gaps = [...front, { a: s.b }].map((f, i) => ({ from: i ? front[i - 1].b : s.a, to: f.a })).map((g) => ({ at: (g.from - s.a) * em1, room: (g.to - g.from) * em1 }));
           ({ at: clear, room } = gaps.find((g) => g.room > 3.2) ?? { at: 0, room: 0 });
         }
-        const over = usual ? s.plans : [...s.plans, ...mine.filter((p) => p.hours && p.a < s.b && p.b > s.a)];
-        return h("button", { class: `chunk${usual ? " usual" : ""}${across < 2.2 ? " little" : ""}`, key: `${day}${s.plans[0].key}`, style: { left: `${x(s.a)}%`, width: `calc(${((s.b - s.a) / (to - from)) * 100}% - 1px)` }, "aria-label": `${title}, ${words.range(first + s.a, first + s.b)}`, onclick: (e) => { e.stopPropagation(); tell(bar, about(over)); } }, room >= 2.2 && (usual ? h("span", { style: { display: "block", "margin-left": `${clear / 0.85}em`, "max-width": `${room / 0.85 - 0.9}em`, overflow: "hidden", "text-overflow": "ellipsis" } }, title) : title));
+        const over = usual ? s.plans : [...s.plans, ...mine.filter((p) => p.hours && p.a < s.b && p.b > s.a)], when = lines >= 2 && room >= 5.5;
+        const inside = room >= 2.2 && [h("b", null, title), when && h("small", null, words.range(first + s.a, first + s.b))];
+        return h("button", { class: `chunk${usual ? " usual" : ""}${across < 2.2 ? " little" : ""}${lines - when > 1 && room >= 4.5 ? " tall" : ""}`, key: `${day}${s.plans[0].key}`, style: { left: `${x(s.a)}%`, width: `calc(${((s.b - s.a) / (to - from)) * 100}% - 1px)`, top: `${(at * 100) / lanes}%`, height: `calc(${100 / lanes}% - ${at < lanes - 1 ? 1 : 0}px)`, "--lines": lines - when, ...(usual && inside ? { "padding-left": `${clear / 0.85 + 0.4}em`, "padding-right": `${Math.max(0.2, (across - clear - room) / 0.85 + 0.3)}em` } : {}) }, "aria-label": `${title}, ${words.range(first + s.a, first + s.b)}`, onclick: (e) => { e.stopPropagation(); tell(bar, about(over)); } }, inside);
       };
-      bar.append(...join(mine.filter((p) => p.hours)).map((s) => chunk(s, true)), ...join(mine.filter((p) => !p.hours)).map((s) => chunk(s, false)));
+      bar.append(...join(mine.filter((p) => p.hours)).map((s) => chunk(s, true)), ...join(mine.filter((p) => !p.hours)).flatMap(apart).map((s) => chunk(s, false)));
       if (day === data.today) bar.append(h("span", { class: "nowline", style: { left: `${x(now % DAY)}%` } }));
       bar.addEventListener("click", (e) => {
         const box = bar.getBoundingClientRect(), at = from + ((e.clientX - box.left) / box.width) * (to - from);
@@ -493,31 +620,29 @@ function mountCompact(el, frame) {
       });
       return { bar, mine };
     };
-    const place = root.querySelector(".bars")?.scrollTop ?? 0;
-    const scale = h("div", { class: "scale", "aria-hidden": "true" }, marks.map((m) => h("span", { style: { left: `${x(m * 60)}%` } }, words.hour(m))));
-    root.replaceChildren(h("div", { class: "days" }, days.map((day) => h("section", { class: "day" },
-      h("button", { class: "title", key: `title${day}`, onclick: () => frame.openFull({ day: dayText(day) }) }, h("b", null, dayName(day, data.today)), h("span", null, longDay(day, data.today))),
-      h("div", { class: "bars" }, groups.map((g) => {
-        const { bar, mine } = drawBar(g, day);
-        const start = Math.min(...mine.map((p) => p.a)), text = day === data.today ? status(g, data.plans.filter((p) => p.busy && p.groups[0].id === g.id), now, (day + 1) * DAY) : !mine.length ? (g.id === "everyone" ? "Nothing" : "Free") : start ? `Busy from ${words.time(start)}` : "Busy early";
-        return h("div", { class: "row" }, h("div", { class: "who", style: { "--c": g.color } }, who(frame, g), h("div", null, h("b", null, g.name), h("small", { class: text.startsWith("Busy") ? "on" : "" }, narrow && !roomy ? /^(Free|Busy)?/.exec(text)[0] : text))), bar);
-      }))))), scale);
-    const bars = root.querySelector(".bars");
-    if (bars) bars.scrollTop = place;
+    const row = (g, day) => {
+      const { bar, mine } = drawBar(g, day), start = Math.min(...mine.map((p) => p.a));
+      const text = day === data.today ? nowSays(g) : !mine.length ? (g.id === "everyone" ? "Nothing" : "Free") : start ? `Busy from ${words.time(start)}` : "Busy early";
+      return h("div", { class: "row", style: { "--c": g.color } }, h("button", { class: "who", key: `${day}${g.id}`, onclick: () => page(day) }, label(g, !only || (!fit.title && days.length === 1) ? g.name : day < data.today + 2 ? dayName(day, data.today) : dated(day, { weekday: "long" }), text, thin && !two ? /^(Free|Busy)?/.exec(text)[0] : undefined)), bar);
+    };
+    const title = (day, name, more) => fit.title && h("button", { class: "title", key: `title${day}`, onclick: () => page(day) }, h("b", null, name), h("span", null, more));
+    root.replaceChildren(...[only ? [title(data.today, only.name, longDay(data.today, data.today)), days.map((day) => row(only, day))] : days.map((day) => [title(day, dayName(day, data.today), day < data.today + 2 ? longDay(day, data.today) : ""), groups.map((g) => row(g, day))]),
+      fit.title && h("div", { class: "scale", "aria-hidden": "true" }, marks.map((m) => h("span", { style: { left: `${x(m * 60)}%` } }, words.hour(m))))].flat(9).filter(Boolean));
   }
-  const feed = live(el, frame, { range: (today) => [today, today + 2], busy: true, draw });
+  const feed = live(el, frame, { range: (today) => [today, today + 7], busy: true, draw }), fonts = onFonts(() => feed.redraw());
   void feed.load();
-  return () => { clearTimeout(hush); feed.done(); };
+  return () => { clearTimeout(hush); fonts(); feed.done(); };
 }
 
 // ---- Standard: a month, a few days, or a list -------------------------------------------------------------------------------
 
 const STANDARD = `
-  .standard { position: relative; height: 100%; padding: .55em .6em .5em; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .3em; }
-  .standard > header { display: flex; align-items: baseline; gap: .5em; min-width: 0; }
-  .big { font: 700 1.25em/1.3 var(--font-display); padding: 0 .2em; border-radius: .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .standard { position: relative; height: 100%; font-size: calc(var(--z, 1) * 1em); padding: calc(.5em / var(--z, 1)) calc(.6em / var(--z, 1)); overflow: hidden; }
+  .tile { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .25em; } .tile.bald { grid-template-rows: minmax(0, 1fr); }
+  .big { display: block; justify-self: start; max-width: 100%; font: 700 1.25em/1.3 var(--font-display); padding: 0 .2em; border-radius: .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .close { flex: none; width: 2em; height: 2em; display: grid; place-content: center; border-radius: 50%; background: var(--field); }
-  .aside { min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5em; align-items: start; padding: .2em; }
+  .aside { height: 100%; min-height: 0; overflow: auto; scrollbar-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5em; align-items: start; padding: .2em; }
+  .split { min-height: 0; display: grid; gap: .5em 1em; } .split > * { min-height: 0; min-width: 0; } .split.beside, .split.above { height: 100%; align-content: center; } .split.beside { grid-template: minmax(0, 1fr) / 2fr 3fr; } .beside .list { align-content: center; } .beside .aside { align-content: center; }
   .weeks { min-height: 0; display: grid; grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
   .names { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); color: var(--dim); font-size: .8em; line-height: 1.5; text-align: center; }
   .week { position: relative; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); }
@@ -528,22 +653,29 @@ const STANDARD = `
   .cell.today .n { background: var(--accent); color: var(--on-accent); font-weight: 700; opacity: 1; }
   .cell .plus { margin-top: auto; font-size: .7em; line-height: 1.35; color: var(--dim); }
   .cell .dots { justify-content: center; max-width: 100%; }
-  .tight .cell { padding: 0; gap: 0; justify-content: center; } .tight .cell .n { font-size: .78em; min-width: 1.5em; height: 1.18em; line-height: 1.18em; } .tight .cell .dots { font-size: .55em; }
+  .tight .cell { padding: 0; gap: 0; justify-content: center; } .tight .cell .n { font-size: .8em; min-width: 1.5em; height: 1.18em; line-height: 1.18em; } .tight .cell .dots { font-size: .55em; }
   .lanes { position: absolute; inset: 1.6em 0 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 1.32em; row-gap: .08em; pointer-events: none; align-content: start; }
   .lanes button { pointer-events: auto; margin: 0 2px; align-self: stretch; }
   .lanes .timed { background: none; color: var(--ink); padding: 0 .15em; display: flex; gap: .3em; align-items: center; } .lanes .timed span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .lanes .timed .t { color: var(--dim); flex: none; }
-  .some { min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
-  .heads, .whole { display: grid; } .heads button { text-align: center; line-height: 1.2; padding: .1em 0 .25em; border-radius: .3em; min-width: 0; }
+  .some { min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .heads, .whole, .later { display: grid; } .heads button { text-align: center; line-height: 1.2; padding: .1em 0 .25em; border-radius: .3em; min-width: 0; }
   .heads small { display: block; font-size: .75em; color: var(--dim); } .heads b { display: inline-block; min-width: 1.7em; line-height: 1.6; border-radius: 1em; font-weight: 600; } .heads .today b { background: var(--accent); color: var(--on-accent); }
-  .whole { border-bottom: 1px solid var(--line); padding-bottom: .15em; row-gap: .1em; max-height: 6em; overflow: hidden auto; scrollbar-width: none; } .whole .chip { margin: 0 2px; }
-  .list { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; display: block; }
-  .list h2 { margin-top: .5em; } .list section:first-child h2 { margin-top: 0; } .list h2 button { font: 700 1.02em/1.4 var(--font-display); padding: 0 .2em; border-radius: .3em; }
-  .item { width: 100%; display: grid; grid-template-columns: minmax(0, 7.4em) auto minmax(0, 1fr); gap: .5em; align-items: baseline; padding: .2em; border-radius: .3em; line-height: 1.3; }
-  .item .t { color: var(--dim); font-size: .9em; } .item b { font-weight: 600; overflow-wrap: anywhere; } .item .w { color: var(--dim); font-size: .85em; }
-  .slim .item { grid-template-columns: auto minmax(0, 1fr); } .slim .item { row-gap: 0; align-content: center; } .slim .item .t { grid-column: 2; grid-row: 2; } .slim .item .w { display: none; }
-  .some .band { background: color-mix(in srgb, var(--one) 11%, transparent); } .some .block { font-size: .78em; }
-  @media (pointer: coarse) { .standard { font-size: max(1em, 13px); } .item, .close, .big, .heads button { min-height: 32px; } .close { min-width: 32px; } }
+  .whole { border-bottom: 1px solid var(--line); padding-bottom: .15em; row-gap: .1em; } .whole .chip { margin: 0 2px; }
+  .some .hoursbox { overflow: hidden; } .later { color: var(--dim); font-size: .8em; line-height: 1.5; text-align: center; white-space: nowrap; }
+  .some .band { background: color-mix(in srgb, var(--one) 11%, transparent); } .some .block { font-size: .78em; } .some .block b { overflow: hidden; hyphens: auto; } .some .block:not(.thin) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+  .list { height: 100%; display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: 0 1.2em; overflow: hidden; } .list.sizing { visibility: hidden; align-content: start; }
+  .list h2 { padding-top: .35em; } .list div > h2:first-child { padding-top: 0; } .list h2 button { max-width: 100%; font: 700 1.05em/1.4 var(--font-display); padding: 0 .2em; border-radius: .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list h2 .today { color: var(--accent); }
+  .item { width: 100%; display: grid; grid-template-columns: minmax(0, 7.4em) auto minmax(0, 1fr); gap: 0 .5em; align-items: baseline; padding: .17em .2em; border-radius: .3em; line-height: 1.25; }
+  .item .t { color: var(--dim); font-size: .9em; } .item b { font-weight: 600; } .item .w { color: var(--dim); font-size: .85em; }
+  .item .name { overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .slim .item { grid-template-columns: auto minmax(0, 1fr); } .slim .item .t { grid-column: 2; font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mid .item { grid-template-columns: auto minmax(0, 1fr) auto; } .mid .item .t { font-size: .85em; }
+  .short .item { grid-template-columns: 3.7em auto minmax(0, 1fr); gap: 0 .4em; } .short .item .t { font-size: .85em; white-space: nowrap; } .short .item .name { display: block; white-space: nowrap; text-overflow: ellipsis; } .short.lean .dots { display: none; } .short.lean .item { grid-template-columns: 3.3em minmax(0, 1fr); padding-left: .3em; border-left: .2em solid var(--one); border-radius: 0; } .short.lean .item .t { font-size: .76em; }
+  .list .item.none { display: block; color: var(--dim); } .list .item.and { display: block; color: var(--dim); font-size: .9em; white-space: nowrap; }
+  .days { gap: 0 .8em; } .days > div + div { box-shadow: -.4em 0 0 -.4em, -.42em 0 0 -.38em var(--line); }
+  @media (pointer: coarse) { .standard { font-size: max(calc(var(--z, 1) * 1em), 13px); } .item, .close, .big, .heads button { min-height: 32px; } .close { min-width: 32px; } }
 `;
 
 /** Which plans are in which line of a week, so that one over several days is one bar. */
@@ -564,93 +696,215 @@ const startOfWeek = (day, first) => day - ((weekday(day) - first + 7) % 7);
 const monthOf = (day) => { const d = new Date(day * 86_400_000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; };
 const firstOf = ({ y, m }) => Date.UTC(y, m, 1) / 86_400_000;
 
+/**
+ * How a month of `weeks` weeks goes in a tile: with `titles` when its days are large enough for them. Else the days have dots, and
+ * what's next goes `beside` or `under` it, where there's room. In a tile that's too low for a month, only the first few weeks.
+ */
+export function fitMonth(wide, tall, weeks) {
+  for (const z of sizesFrom(1.6)) {
+    if (wide / z / 7 < (z > 1 ? 5 : 4) || (tall / z - 3.1) / weeks < (z > 1 ? 5.8 : 4.4)) continue;
+    const under = weeks * 6.2 + 1.2;
+    return { z, titles: true, weeks, header: true, ...(tall / z - 1.9 - under >= 10 ? { under } : {}) };
+  }
+  for (const z of sizesFrom(1.6)) {
+    const w = wide / z, t = tall / z, header = t >= 10, room = t - (header ? 3.1 : 1.2), least = 1.3, shown = Math.min(weeks, Math.max(1, Math.floor(room / least)));
+    if (z > 1 && (shown < weeks || w < 15 || t < 15)) continue;
+    const beside = Math.min(between(9, (room / shown) * 7 * 1.1, 17), w / 2);
+    if (w >= 18 && w - beside >= (z > 1 ? 13.5 : 9) && w > t * 1.15) return { z, weeks: shown, header, beside };
+    const under = shown * Math.min(2.6, Math.max(1.9, w / 7)) + 1.2;
+    if (t - 1.9 - under >= 7) return { z, weeks: shown, header, under };
+    if (z === 1) return { z, weeks: shown, header };
+  }
+}
+
 function mountStandard(el, frame) {
   const words = wordsFor(frame.settings), wanted = new Set((frame.settings.groups ?? []).map((g) => g.value)), look = frame.settings.look ?? "month";
-  const root = h("div", { class: "standard" });
-  el.replaceChildren(h("style", null, BASE + STANDARD), root);
-  const across = Math.max(1, Math.min(7, Math.floor((frame.cols * 3.33 - 3.5) / 6.6)));
-  let details = null, away = null, scrolled = false;
+  const root = h("div", { class: "standard", lang: LANG });
+  el.replaceChildren(h("style", null, BASE + LEAF + STANDARD), root);
+  let details = null, away = null;
 
   const range = (today) => {
-    if (look === "days") return [today, today + across];
-    if (look === "list") return [today, today + 22];
+    if (look !== "month") return [today, today + (look === "days" ? 7 : 22)];
     const start = startOfWeek(firstOf(monthOf(today)), words.first);
     return [start, start + 42];
   };
   const page = (day) => frame.openFull({ day: dayText(day) });
+  /** A plan's details are in the tile, or on the full page when the tile is too small to read them. */
   const show = (p) => {
     clearTimeout(away);
+    const room = roomIn(root);
+    if (p && (room.wide < 15 || room.tall < 11)) { feed.redraw(); return page(Math.max(feed.data.today, dayOf(p.from))); }
     details = p;
     away = setTimeout(() => show(null), 45_000);
     feed.redraw();
     root.querySelector(p ? ".close" : ".big")?.focus({ preventScroll: true });
   };
+  const month = (day) => h("button", { class: "big", onclick: () => frame.openFull() }, dated(day, { month: "long", year: "numeric" }));
 
-  function month(data, plans) {
-    const em = parseFloat(getComputedStyle(root).fontSize) || 16, wide = root.clientWidth / em / 7;
-    const me = monthOf(data.today), start = startOfWeek(firstOf(me), words.first), end = firstOf({ y: me.y, m: me.m + 1 }), weeks = Math.ceil((end - start) / 7);
-    const tall = (root.clientHeight / em - 4) / weeks, room = Math.floor((tall - 1.6) / 1.4), titles = wide > 4 && room > 1;
-    const named = plans.filter((p) => !p.hours);
-    return [h("header", null, h("button", { class: "big", onclick: () => frame.openFull() }, dated(data.today, { month: "long", year: "numeric" }))),
-      h("div", { class: `weeks${tall < 2.5 ? " tight" : ""}`, style: tall < 1.7 ? { "font-size": `${Math.max(0.6, tall / 1.7)}em` } : {} }, h("div", { class: "names", "aria-hidden": "true" }, Array.from({ length: 7 }, (_, i) => h("span", null, dated(start + i, { weekday: wide > 3.4 ? "short" : "narrow" })))),
-        Array.from({ length: weeks }, (_, w) => {
-          const first = start + w * 7, lanes = titles ? lanesOf(named, first) : [];
-          // The last line is for "+2", but only where there's more than fits.
-          const deepest = (d) => Math.max(-1, ...lanes.filter((l) => l.from <= d && l.to > d).map((l) => l.lane));
-          const full = Array.from({ length: 7 }, (_, d) => deepest(d) >= room);
-          const fits = (l) => l.lane < room - 1 || (l.lane === room - 1 && !full.slice(l.from, l.to).some(Boolean));
-          return h("div", { class: "week" }, Array.from({ length: 7 }, (_, d) => {
-            const day = first + d, here = inOrder(named, day), missing = titles ? lanes.filter((l) => l.from <= d && l.to > d && !fits(l)).length : 0;
-            const groups = [...new Set(here.flatMap((p) => p.groups))];
-            return h("button", { class: `cell${monthOf(day).m !== me.m ? " other" : ""}${day === data.today ? " today" : ""}`, key: `d${day}`, "aria-label": `${longDay(day, data.today)}, ${here.length ? `${here.length} plan${here.length > 1 ? "s" : ""}` : "nothing planned"}`, onclick: () => page(day) },
-              h("span", { class: "n" }, String(new Date(day * 86_400_000).getUTCDate())), !titles && groups.length > 0 && dots(groups.slice(0, Math.max(2, Math.min(4, Math.floor(wide / 0.8))))), missing > 0 && h("span", { class: "plus" }, `+${missing}`));
-          }), titles && h("div", { class: "lanes" }, lanes.filter(fits).map(({ plan: p, lane, from, to }) => {
-            const bar = p.allDay || to - from > 1;
-            return h("button", { class: `chip${bar ? "" : " timed"}`, key: `${w}${p.key}`, style: { "--c": tint(p), "grid-area": `${lane + 1} / ${from + 1} / auto / ${to + 1}` }, "aria-label": `${titleOf(p)}, ${words.full(p, data.today)}`, onclick: () => show(p) },
-              bar ? titleOf(p) : [dots(p.groups), wide > 7.5 && h("span", { class: "t" }, words.time(p.from)), h("span", null, titleOf(p))]);
-          })));
-        }))];
-  }
+  // ---- The plans in rows, which the list, the days and the month all have --------------------------------------------------
 
-  function days(data, plans) {
-    const list = Array.from({ length: across }, (_, i) => data.today + i), side = 2.9, columns = list.map((day) => ({ day, plans, label: longDay(day, data.today) }));
-    const cols = { "grid-template-columns": `${side}em repeat(${across}, minmax(0, 1fr))` };
-    const whole = plans.filter((p) => !p.hours && (p.allDay || p.to - p.from >= DAY));
-    const strip = h("div", { class: "whole", style: cols }, lanesOf(whole, data.today).filter((l) => l.from < across).map(({ plan: p, lane, from, to }) => h("button", { class: "chip", key: `w${p.key}`, style: { "--c": tint(p), "grid-area": `${lane + 1} / ${from + 2} / auto / ${Math.min(to, across) + 2}` }, onclick: () => show(p) }, titleOf(p))));
-    const box = h("div", { class: "hoursbox" }, hoursGrid({ columns, words, now: feed.now(), today: data.today, hourHeight: 2.6, side, open: show }));
-    return [h("header", null, h("button", { class: "big", onclick: () => frame.openFull() }, dated(data.today, { month: "long", year: "numeric" }))),
-      h("div", { class: "some" }, h("div", { class: "heads", style: cols }, h("span"), list.map((day) => h("button", { class: day === data.today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, data.today), onclick: () => page(day) }, h("small", null, dated(day, { weekday: "short" })), h("b", null, String(new Date(day * 86_400_000).getUTCDate()))))),
-        strip.childElementCount ? strip : h("span"), box)];
-  }
-
-  function list(data, plans) {
-    const slim = root.clientWidth / (parseFloat(getComputedStyle(root).fontSize) || 16) < 24, now = feed.now(), out = [];
-    for (let day = data.today; day < data.today + 22; day++) {
+  /** What's still to come, day by day. `all` has the days without plans too. */
+  function coming(data, plans, last, all = false) {
+    const now = feed.now(), out = [];
+    for (let day = data.today; day < last; day++) {
       const mine = inOrder(plans, day).filter((p) => (!p.hours || day === data.today) && (day > data.today || p.allDay || p.to > now || p.from >= now));
-      if (!mine.length && day !== data.today) continue;
-      out.push(h("section", null, h("h2", null, h("button", { key: `h${day}`, onclick: () => page(day) }, dayName(day, data.today))),
-        mine.length ? mine.map((p) => h("button", { class: "item", key: `${day}${p.key}`, onclick: () => show(p) }, slim ? [dots(p.groups), h("b", null, titleOf(p)), h("span", { class: "t" }, words.on(p, day))] : [h("span", { class: "t" }, words.on(p, day)), dots(p.groups), h("span", null, h("b", null, titleOf(p)), " ", h("span", { class: "w" }, names(p.groups)))])) : h("p", { class: "item dim" }, "Nothing more today.")));
+      if (mine.length || all || day === data.today) out.push({ day, plans: mine });
     }
-    return [h("header", null, h("button", { class: "big", onclick: () => frame.openFull() }, "Coming up")), h("div", { class: `list${slim ? " slim" : ""}` }, out)];
+    return out;
+  }
+  /** A plan as a row, by how wide it is: "full", "mid" with the time at the end, "slim" with it under the title, or "short" with only when it starts. */
+  function item(p, day, kind) {
+    const title = h("span", { class: "name" }, h("b", null, titleOf(p)), kind === "full" && h("span", { class: "w" }, ` ${names(p.groups)}`));
+    const time = h("span", { class: "t" }, kind !== "short" || p.allDay || p.to - p.from >= DAY ? words.on(p, day) : p.from < day * DAY ? `to ${words.time(p.to)}` : words.time(p.from));
+    return h("button", { class: "item", style: { "--one": p.groups[0].color }, key: `${day}${p.key}`, "aria-label": `${titleOf(p)}, ${words.on(p, day)}, ${names(p.groups)}`, onclick: () => show(p) }, kind === "full" || kind === "short" ? [time, dots(p.groups), title] : [dots(p.groups), title, time]);
+  }
+  const heading = (day, today, short, lean) => h("h2", null, h("button", { class: day === today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, today), onclick: () => page(day) }, short ? dated(day, { weekday: "short", day: "numeric" }) : lean && day > today + 1 ? dated(day, { weekday: "short", month: "short", day: "numeric" }) : dayName(day, today)));
+
+  /**
+   * Fills `box` with days, as whole rows. The rows are measured first, because long titles take two lines. When everything fits, the
+   * letters get larger, up to `most`. With `apart`, each day has a column of its own.
+   * `brief` leaves out when plans end before it leaves out plans.
+   */
+  function fill(box, data, days, { most = 1, least = 1, apart = false, brief = false } = {}) {
+    const em = parseFloat(getComputedStyle(box).fontSize) || 16, wide = box.clientWidth / em, tall = box.clientHeight / em;
+    const nothing = (day) => (day === data.today ? "Nothing more today" : "Nothing");
+    const attempt = (z, columns, short) => {
+      const each = wide / z / columns, kind = each >= 23 ? "full" : each >= 15.5 ? "mid" : short ? "short" : "slim", look = `${kind}${each < 10 ? " lean" : ""}`, sizing = h("div", { class: `list sizing ${look}`, style: { "--columns": columns, "font-size": `${z}em` } });
+      const rows = days.map(({ day, plans }) => ({ head: heading(day, data.today, apart, each < 10), items: plans.length ? plans.map((p) => item(p, day, kind)) : [h("p", { class: "item none" }, nothing(day))] }));
+      const more = h("button", { class: "item and" }, "and 3 more");
+      sizing.append(h("div", null, h("p"), rows.map((r) => [r.head, r.items]), more));
+      box.replaceChildren(sizing);
+      const high = (e) => e.getBoundingClientRect().height, heights = rows.map((r) => ({ head: high(r.head), items: r.items.map(high) }));
+      const room = box.clientHeight || Infinity, packed = apart ? heights.map((d) => pack([d], room, 1, high(more))) : [pack(heights, room, columns, high(more))];
+      return { z, columns, look, rows, whole: packed.every((p) => p.whole), used: Math.max(...packed.map((p) => p.used)) / em, parts: apart ? packed.map((p, day) => p.columns[0].map((part) => ({ ...part, day }))) : packed[0].columns };
+    };
+    const fits = (z) => (apart ? days.length : Math.max(1, Math.floor((wide / z + 1.2) / 15.7)));
+    // A column that's narrower than this would cut short what's in it.
+    most = Math.max(least, Math.min(most, wide / (apart ? days.length : 1) / 9.5));
+    let made = null;
+    const count = sum(days.map((d) => d.plans.length + 0.6));
+    // In a low tile, a day's column or next to a month, more plans matter more than when they end.
+    search: for (const short of tall < 14 || apart || brief ? [false, true] : [false]) for (const z of sizesFrom(most, least)) {
+      if (z > least && !apart && count * 1.6 * z > tall * fits(z)) continue; // so many that there's no need to try
+      for (let columns = apart ? days.length : 1; columns <= fits(z); columns++) if ((made = attempt(z, columns, short)).whole) break search;
+    }
+    const { rows, z, columns, look, parts } = made;
+    box.replaceChildren(h("div", { class: `list ${look}${apart ? " days" : ""}`, style: { "--columns": columns, "font-size": `${z}em` } }, parts.map((column) => h("div", null, column.map(({ day: i, from, to, left }) => {
+      const { day } = days[i];
+      return [from ? heading(day, data.today, apart, look.endsWith("lean")) : rows[i].head, rows[i].items.slice(from, to), left > 0 && h("button", { class: "item and", key: `m${day}`, onclick: () => page(day) }, to ? `and ${left} more` : `${left} plans`)];
+    })))));
+    return { ...made, wide, tall };
+  }
+
+  // ---- The three looks -------------------------------------------------------------------------------------------------------
+
+  function months(data, plans, room) {
+    const me = monthOf(data.today), first = startOfWeek(firstOf(me), words.first), end = firstOf({ y: me.y, m: me.m + 1 }), all = Math.ceil((end - first) / 7);
+    const fit = fitMonth(room.wide, room.tall, all), { titles, weeks } = fit, w = room.wide / fit.z, t = room.tall / fit.z;
+    // Fewer weeks than a month has begin with this one.
+    const start = weeks < all ? startOfWeek(data.today, words.first) : first, wide = (fit.beside ?? w) / 7, tall = ((fit.under ?? t - (fit.header ? 1.9 : 0)) - 1.2) / weeks, lines = Math.floor((tall - 1.6) / 1.4);
+    const named = plans.filter((p) => !p.hours);
+    root.style.setProperty("--z", fit.z);
+    const grid = h("div", { class: `weeks${tall < 2.45 ? " tight" : ""}`, style: wide < 1.2 ? { "font-size": `${wide / 1.2}em` } : {} }, h("div", { class: "names", "aria-hidden": "true" }, Array.from({ length: 7 }, (_, i) => h("span", null, dated(start + i, { weekday: wide > 3.4 ? "short" : "narrow" })))),
+      Array.from({ length: weeks }, (_, n) => {
+        const monday = start + n * 7, lanes = titles ? lanesOf(named, monday) : [];
+        // The last line is for "+2", but only where there's more than fits.
+        const deepest = (d) => Math.max(-1, ...lanes.filter((l) => l.from <= d && l.to > d).map((l) => l.lane));
+        const full = Array.from({ length: 7 }, (_, d) => deepest(d) >= lines);
+        const fits = (l) => l.lane < lines - 1 || (l.lane === lines - 1 && !full.slice(l.from, l.to).some(Boolean));
+        return h("div", { class: "week" }, Array.from({ length: 7 }, (_, d) => {
+          const day = monday + d, here = inOrder(named, day), missing = titles ? lanes.filter((l) => l.from <= d && l.to > d && !fits(l)).length : 0;
+          const groups = [...new Set(here.flatMap((p) => p.groups))];
+          return h("button", { class: `cell${monthOf(day).m !== me.m ? " other" : ""}${day === data.today ? " today" : ""}`, key: `d${day}`, "aria-label": `${longDay(day, data.today)}, ${here.length ? `${here.length} plan${here.length > 1 ? "s" : ""}` : "nothing planned"}`, onclick: () => page(day) },
+            h("span", { class: "n" }, String(new Date(day * 86_400_000).getUTCDate())), !titles && groups.length > 0 && dots(groups.slice(0, Math.max(2, Math.min(4, Math.floor(wide / 0.95))))), missing > 0 && h("span", { class: "plus" }, `+${missing}`));
+        }), titles && h("div", { class: "lanes" }, lanes.filter(fits).map(({ plan: p, lane, from, to }) => {
+          const bar = p.allDay || to - from > 1;
+          return h("button", { class: `chip${bar ? "" : " timed"}`, key: `${n}${p.key}`, style: { "--c": tint(p), "grid-area": `${lane + 1} / ${from + 1} / auto / ${to + 1}` }, "aria-label": `${titleOf(p)}, ${words.full(p, data.today)}`, onclick: () => show(p) },
+            bar ? titleOf(p) : [dots(p.groups), wide > 7.5 && h("span", { class: "t" }, words.time(p.from)), h("span", null, titleOf(p))]);
+        })));
+      }));
+    const next = fit.beside || fit.under ? h("div") : null;
+    root.replaceChildren(h("div", { class: `tile${fit.header ? "" : " bald"}` }, fit.header && month(data.today),
+      next ? h("div", { class: "split", style: fit.beside ? { "grid-template-columns": `${fit.beside}em minmax(0, 1fr)` } : { "grid-template-rows": `${fit.under}em minmax(0, 1fr)` } }, grid, next) : grid));
+    if (next) fill(next, data, coming(data, named, range(data.today)[1]), { most: 1.4, brief: true });
+  }
+
+  function several(data, plans, room) {
+    const now = feed.now(), side = 2.9;
+    // As large as it can be with a day's hours, and as many days as fit next to each other. In a low tile each day is a list instead.
+    const z = sizesFrom(1.5).find((n) => room.tall / n >= 36 && room.wide / n >= (room.wide > 33 ? 33 : 18)) ?? 1, w = room.wide / z, t = room.tall / z, header = t >= 20;
+    const timed = plans.filter((p) => !p.allDay && p.to - p.from < DAY), wide = w - side, count = between(1, Math.floor(wide / 7), 7);
+    // So many at the same time that nobody could read them next to each other: then it's a list too.
+    const crowd = Math.max(1, ...Array.from({ length: count }, (_, i) => sideBySide(timed.filter((p) => !p.hours && onDay(p, data.today + i))).map((s) => s.of)).flat());
+    const hourly = t >= 17 && wide / count / crowd >= 2.2, across = hourly ? count : between(1, Math.floor(w / 8.6), 7);
+    root.style.setProperty("--z", z);
+    if (!hourly) {
+      const box = h("div");
+      root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && month(data.today), box));
+      // One day next to nothing is a narrow list, with the days after it underneath.
+      return void fill(box, data, coming(data, plans, data.today + (across > 1 ? across : 7), true), { most: 1.3, apart: across > 1 });
+    }
+    const list = Array.from({ length: across }, (_, i) => data.today + i), cols = { "grid-template-columns": `${side}em repeat(${across}, minmax(0, 1fr))` };
+    const lanes = lanesOf(plans.filter((p) => !p.hours && (p.allDay || p.to - p.from >= DAY)), data.today).filter((l) => l.from < across);
+    const deepest = Math.max(-1, ...lanes.map((l) => l.lane)), lines = Math.min(deepest + 1, t < 26 ? 2 : 4), shown = lanes.filter((l) => l.lane < (deepest >= lines ? lines - 1 : lines));
+    const over = list.map((_, i) => lanes.filter((l) => !shown.includes(l) && l.from <= i && l.to > i).length);
+    const strip = lines > 0 && h("div", { class: "whole", style: cols }, shown.map(({ plan: p, lane, from, to }) => h("button", { class: "chip", key: `w${p.key}`, style: { "--c": tint(p), "grid-area": `${lane + 1} / ${from + 2} / auto / ${Math.min(to, across) + 2}` }, onclick: () => show(p) }, titleOf(p))),
+      over.map((n, i) => n > 0 && h("button", { class: "later", key: `o${i}`, style: { "grid-area": `${lines} / ${i + 2}` }, onclick: () => page(list[i]) }, `+${n}`)));
+
+    const box = h("div", { class: "hoursbox" }), some = h("div", { class: "some" }, h("div", { class: "heads", style: cols }, h("span"), list.map((day) => h("button", { class: day === data.today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, data.today), onclick: () => page(day) }, h("small", null, dated(day, { weekday: "short" })), h("b", null, String(new Date(day * 86_400_000).getUTCDate()))))), strip || h("span"), box);
+    root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && month(data.today), some));
+
+    // The hours get what's left.
+    const spans = list.flatMap((day) => timed.filter((p) => !p.hours && onDay(p, day)).map((p) => [Math.max(0, p.from - day * DAY), Math.min(DAY, p.to - day * DAY)]));
+    const free = box.clientHeight / (parseFloat(getComputedStyle(box).fontSize) || 16) - 0.9, [from, to] = hoursFor(spans, free, now % DAY), cut = (min, day) => between(day * DAY + from * 60, min, day * DAY + to * 60);
+    // What's at other hours is counted, except for what's over.
+    const out = list.map((day) => timed.filter((p) => !p.hours && onDay(p, day) && (p.from >= day * DAY + to * 60 || (p.to <= day * DAY + from * 60 && day > data.today))).length), foot = out.some(Boolean);
+    const hourHeight = (free - (foot ? 1.2 : 0)) / (to - from);
+    const columns = list.map((day) => ({ day, label: longDay(day, data.today), plans: timed.filter((p) => onDay(p, day) && cut(p.to, day) > cut(p.from, day)).map((p) => ({ ...p, real: p, from: cut(p.from, day), to: cut(p.to, day) })) }));
+    const hours = hoursGrid({ columns, words, now, today: data.today, hourHeight, side, open: show });
+    hours.style.setProperty("margin-top", `${0.45 - from * hourHeight}em`);
+    box.append(hours);
+    if (foot) some.append(h("div", { class: "later", style: cols }, h("span"), out.map((n, i) => (n ? h("button", { class: "later", key: `l${i}`, onclick: () => page(list[i]) }, `and ${n} more`) : h("span")))));
+    // Whole lines only: first without the time, and then as much of the title as there's room for.
+    for (const block of hours.querySelectorAll(".block")) {
+      const title = block.querySelector("b"), line = parseFloat(getComputedStyle(title).lineHeight) || 16, high = block.clientHeight - line * 0.4;
+      if (block.scrollHeight > block.clientHeight + 1) block.querySelector("small")?.remove();
+      title.style.setProperty("--lines", Math.max(1, Math.floor(high / line)));
+    }
+  }
+
+  function list(data, plans, room) {
+    const days = coming(data, plans, data.today + 22), any = days.some((d) => d.plans.length);
+    if (!any) return root.replaceChildren(bare(data.today, ["Nothing planned", "in the next three weeks"], () => frame.openFull()));
+    const header = room.tall >= 13, box = h("div"), least = between(1, Math.min(room.wide / 15, room.tall / 22), 1.4), most = 2.2;
+    root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && h("button", { class: "big", onclick: () => frame.openFull() }, "Coming up"), box));
+    const made = fill(box, data, days, { most, least });
+    // A few plans don't fill a tile. Then today's date goes with them.
+    const beside = room.wide > room.tall && room.wide >= 15; // or else above
+    if (!made.whole || made.columns > 1) return;
+    if (!beside && made.tall - made.used < 4.2) return void box.firstChild.style.setProperty("align-content", "center");
+    const next = h("div");
+    root.replaceChildren(h("div", { class: `split ${beside ? "beside" : "above"}`, style: beside ? {} : { "grid-template-rows": `minmax(0, 27em) ${made.used + 0.2}em` } }, bare(data.today, [], () => frame.openFull()), next));
+    fill(next, data, days, { most, least });
   }
 
   function draw(data, problem) {
-    const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length);
-    if (say) return root.replaceChildren(h("span"), emptyBox(say, () => (data && !data.any ? frame.openSetup() : frame.openFull())));
-    if (details) return root.replaceChildren(h("span"), h("div", { class: "aside" }, detailsOf(frame, words, data, details), h("button", { class: "close", "aria-label": "Close", onclick: () => show(null) }, icon("close"))));
-    const before = root.querySelector(".hoursbox, .list"), at = before?.scrollTop ?? 0;
-    const plans = choose(data.plans, (c) => !wanted.size || wanted.has(c.group));
-    root.replaceChildren(...(look === "days" ? days : look === "list" ? list : month)(data, plans));
-    const box = root.querySelector(".hoursbox, .list");
-    if (!box) return;
-    if (before) box.scrollTop = at;
-    else if (look === "days") box.scrollTop = (box.scrollHeight / 24) * (scrolled === false ? firstHour([{ day: data.today, plans }], feed.now(), data.today) : scrolled);
-    if (look === "days") box.onscroll = () => { scrolled = (box.scrollTop / box.scrollHeight) * 24; };
+    const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length), room = roomIn(root);
+    if (say) return root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull())));
+    if (details) {
+      const z = between(1, Math.min(room.wide / 24, room.tall / 13), 1.7), day = Math.max(data.today, dayOf(details.from));
+      root.style.setProperty("--z", z);
+      const aside = h("div", { class: "aside" }, detailsOf(frame, words, data, details), h("button", { class: "close", "aria-label": "Close", onclick: () => show(null) }, icon("close")));
+      // The day it's on goes with it where there's room.
+      const beside = room.wide / z >= 22, above = !beside && room.tall / z >= 24;
+      return root.replaceChildren(beside || above ? h("div", { class: `split ${beside ? "beside" : "above"}`, style: above ? { "grid-template-rows": "12em minmax(0, 1fr)" } : {} }, bare(day, [], () => page(day)), aside) : aside);
+    }
+    (look === "days" ? several : look === "list" ? list : months)(data, choose(data.plans, (c) => !wanted.size || wanted.has(c.group)), room);
   }
   // Someone reading the details keeps them while the wall goes on.
-  const feed = live(el, frame, { range, draw: (data, problem) => { if (details && root.querySelector(".aside")) { if (root.shown === details) return; } root.shown = details; draw(data, problem); } });
+  const feed = live(el, frame, { range, draw: (data, problem) => { if (details && root.querySelector(".aside")) { if (root.shown === details) return; } root.shown = details; draw(data, problem); } }), fonts = onFonts(() => feed.redraw());
   void feed.load();
-  return () => { clearTimeout(away); feed.done(); };
+  return () => { clearTimeout(away); fonts(); feed.done(); };
 }
 
 // ---- The full page ----------------------------------------------------------------------------------------------------------

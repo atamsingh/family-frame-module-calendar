@@ -72,12 +72,14 @@ service may take some hours to put a change in.
 
 ## Views
 
-![Every view at every size](docs/views.png)
+Drag a tile's corner to any size from the smallest to the largest. It shows more, or in larger letters, when there's more room.
 
-| View | Sizes | What it shows |
+![The views at the sizes to start with](docs/views.png)
+
+| View | From, to | What it shows |
 |---|---|---|
-| Compact | 12x6, 12x4, 12x3, 12x2, 8x3, 6x4, 6x3 | Who's busy today, and until when. Tomorrow too when there's room. Tap a plan to see what it is, or an empty spot to see how long someone is free |
-| Standard | 12x12, 12x8, 12x6, 8x8, 8x6, 6x8, 6x6, 6x4, 4x6, 4x4 | A month, a few days with hours, or a list. Tap a plan for its details, or a day for its page |
+| Compact | 4x2 to 24x12 | Who's busy today, and until when. A small tile says it in words, a larger one has a bar for everyone, and then tomorrow too. With one person, each day has its own bar. Tap a plan to see what it is, or an empty spot to see how long someone is free |
+| Standard | 3x3 to 24x20 | A month, a few days with hours, or a list. A month has the plans in it, or next to it when they don't fit. A low tile, or a very busy day, has each day's plans as a list instead of hours. Tap a plan for its details, or a day for its page |
 | Page | Full page | The month, and the plans of the day you tap. **Show in calendar** puts everyone's day next to each other. **Add a plan** is here too |
 
 Compact leaves out whole days, plans marked as free, and calendars that don't count.

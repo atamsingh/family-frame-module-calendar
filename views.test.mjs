@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyFor, choose, dayName, lanesOf, mount, onDay, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
+import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, mount, onDay, pack, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -74,6 +74,68 @@ test("a week's plans in lines", () => {
   assert.deepEqual(lanes.map((l) => [l.lane, l.from, l.to]), [[0, 0, 2], [1, 1, 3], [0, 2, 3], [0, 3, 7]]);
 });
 
+// ---- What fits in a tile ------------------------------------------------------------------------------------------------------
+
+/** The room in a tile of some cells, in letters, about as the views measure it. */
+const room = (cols, rows) => [(cols - 0.14) / 0.3 - 1.3, (rows - 0.14) / 0.3 - 0.9];
+
+test("compact: every size has something to show, and never more than fits", () => {
+  for (let cols = 4; cols <= 24; cols++) for (let rows = 2; rows <= 12; rows++) for (let n = 1; n <= 12; n++) {
+    const [wide, tall] = room(cols, rows), fit = fitCompact(wide, tall, n), at = `${cols}x${rows} with ${n}`;
+    assert.ok(fit.z >= 1, at);
+    if (fit.look === "words") {
+      const lines = Math.ceil((fit.shown + (fit.shown < n)) / fit.columns);
+      assert.ok(fit.shown >= 1 && fit.shown <= n && lines * 1.29 * fit.z <= tall, at);
+    } else {
+      const head = !fit.title ? 0 : fit.line ? 1.4 : 1.2 + 1.7 * (n === 1 ? 1 : fit.days);
+      assert.ok(fit.row >= 1.29 && (head + fit.row * fit.days * n) * fit.z <= tall + 0.01, at);
+    }
+  }
+});
+
+test("compact: words when it's small, bars when there's room, and then tomorrow and larger letters", () => {
+  const fit = (cols, rows, n) => fitCompact(...room(cols, rows), n);
+  assert.deepEqual([fit(4, 2, 4).look, fit(4, 2, 4).shown], ["words", 4]);
+  assert.deepEqual([fit(4, 2, 8).look, fit(4, 2, 8).shown], ["words", 3], "three, and \"and 5 more\"");
+  assert.deepEqual([fit(12, 2, 8).look, fit(12, 2, 8).shown], ["words", 8], "next to each other in a low, wide tile");
+  assert.deepEqual([fit(12, 2, 4).look, fit(12, 4, 4).look, fit(4, 8, 4).look], ["beside", "beside", "above"]);
+  assert.deepEqual([fit(12, 4, 4).days, fit(12, 6, 4).days, fit(12, 12, 4).days], [1, 2, 2]);
+  assert.ok(fit(12, 12, 4).z > fit(12, 6, 4).z);
+  assert.equal(fit(6, 12, 1).days, 7, "one person has a row for each day");
+});
+
+test("a month: weeks with titles, or dots with what's next where there's room", () => {
+  const fit = (cols, rows) => fitMonth(...room(cols, rows), 6);
+  for (let cols = 3; cols <= 24; cols++) for (let rows = 3; rows <= 20; rows++) assert.ok(fit(cols, rows)?.weeks >= 1, `${cols}x${rows}`);
+  assert.ok(fit(12, 12).titles && !fit(12, 12).under && fit(12, 20).under);
+  assert.ok(fit(12, 6).beside && !fit(12, 6).titles);
+  assert.ok(fit(4, 12).under);
+  assert.equal(fit(4, 4).weeks, 6);
+  assert.ok(fit(3, 3).weeks < 6, "a tile too low for a month has fewer weeks");
+});
+
+test("rows: whole ones only, in columns, and how many are left out", () => {
+  const day = (n, high = 1) => ({ head: 1, items: Array(n).fill(high) }), parts = (p) => p.columns.map((c) => c.map((x) => [x.day, x.from, x.to, x.left]));
+  assert.deepEqual(parts(pack([day(2), day(1)], 5, 1, 1)), [[[0, 0, 2, 0], [1, 0, 1, 0]]]);
+  assert.deepEqual(parts(pack([day(5)], 5, 1, 1)), [[[0, 0, 3, 2]]], "a heading, three rows, and \"and 2 more\"");
+  assert.deepEqual(parts(pack([day(4)], 5, 1, 1)), [[[0, 0, 4, 0]]], "nothing to say when the last one fits");
+  assert.deepEqual(parts(pack([day(2), day(3)], 5, 1, 1)), [[[0, 0, 2, 0]]], "no heading with nothing under it");
+  assert.deepEqual(parts(pack([day(2), day(3)], 5, 2, 1)), [[[0, 0, 2, 0]], [[1, 0, 3, 0]]], "a day that fits in the next column stays whole");
+  assert.deepEqual(parts(pack([day(6)], 5, 2, 1)), [[[0, 0, 4, 0]], [[0, 4, 6, 0]]]);
+  assert.deepEqual(parts(pack([day(15)], 3, 1, 1)), [[[0, 0, 1, 14]]]);
+  assert.equal(pack([day(2), day(3)], 5, 1, 1).whole, false);
+  assert.equal(pack([day(3)], 5, 1, 1).used, 4);
+});
+
+test("the hours of a day: all that's planned, or else from about now", () => {
+  assert.deepEqual(hoursFor([[540, 660]], 14), [8, 18]);
+  assert.deepEqual(hoursFor([[390, 1290]], 23), [6, 22]);
+  assert.deepEqual(hoursFor([[390, 1290]], 14, 10 * 60 + 8), [9, 19]);
+  assert.deepEqual(hoursFor([[390, 1290]], 14, 21 * 60), [12, 22]);
+  const [from, to] = hoursFor([], 60);
+  assert.ok(from <= 8 && to - from >= 19 && to <= 24, "more hours when there's more room");
+});
+
 // ---- Setting up, with a stand-in for the page --------------------------------------------------------------------------------
 
 /** As much of an element as the views need to be drawn, pressed and typed in. */
@@ -95,8 +157,13 @@ class Element extends EventTarget {
   querySelector(some) { return this.querySelectorAll(some)[0] ?? null; }
   getRootNode() { return { activeElement: null }; }
   scrollIntoView() {}
+  get clientWidth() { return tile[0] * 90; }
+  get clientHeight() { return tile[1] * 90; }
+  getBoundingClientRect() { return { top: 0, left: 0, width: 90, height: 40, bottom: 40 }; }
   focus() {}
 }
+let tile = [12, 8];
+globalThis.getComputedStyle = () => ({ fontSize: "27px", paddingLeft: "16px", paddingTop: "12px", paddingBottom: "12px", lineHeight: "30px" });
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { hidden: false, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag) };
 const page = new EventTarget(); // for `pointerup` anywhere
@@ -149,6 +216,22 @@ test("everything that leads to setting up asks the frame for it", async (t) => {
     const { press, did } = await show(t, view);
     press(label);
     assert.deepEqual(did, ["setup"], `${view}: ${label}`);
+  }
+});
+
+test("tiles draw at every size and in every look, and a private plan stays Busy", async (t) => {
+  t.after(() => { tile = [12, 8]; });
+  const today = Math.floor(Date.now() / 86_400_000), on = (n) => new Date((today + n) * 86_400_000).toISOString().slice(0, 10);
+  const calendars = [{ id: "c1", name: "Sam's work", group: "person:1", counts: true }, { id: "c2", name: "Family", group: "everyone", counts: true }];
+  const plans = [{ id: "h", cal: "c1", start: `${on(0)}T00:10`, end: `${on(0)}T23:50` }, { id: "p", cal: "c2", title: "Fair", start: on(0), end: on(2), allDay: true }, ...Array.from({ length: 15 }, (_, i) => ({ id: `n${i}`, cal: "c2", title: `Plan ${i}`, start: `${on(1)}T${String(i + 5).padStart(2, "0")}:00`, end: `${on(1)}T${String(i + 6).padStart(2, "0")}:30` }))];
+  const call = async () => ({ today: on(0), timezone: "UTC", groups, calendars, plans, any: true, loading: false });
+  for (const [view, look, sizes] of [["compact", undefined, [[4, 2], [6, 3], [12, 2], [12, 12], [4, 12], [24, 12]]], ...["month", "days", "list"].map((look) => ["standard", look, [[3, 3], [6, 4], [12, 3], [4, 12], [12, 12], [24, 20]]])]) for (tile of sizes) {
+    const { el, away } = await show(t, view, undefined, { settings: { look, clock: "24", week: "1" }, call }), at = `${view} ${look ?? ""} ${tile.join("x")}`;
+    assert.ok(!el.textContent.includes("Can't load"), at);
+    assert.match(el.textContent, view === "compact" ? /Sam.*ntil 23:50/ : look === "month" ? /MTWTFSS|MonTue/ : /Fair/, at);
+    if (look === "list" && tile[1] > 3) assert.match(el.textContent, /Busy/, at);
+    assert.doesNotMatch(el.textContent, /undefined|NaN/, at);
+    away();
   }
 });
 
