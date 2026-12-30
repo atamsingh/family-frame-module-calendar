@@ -140,6 +140,12 @@ export function untilWhen(plans, now) {
   if (to > now) return { busy: true, until: to };
   return { busy: false, until: sorted.find((p) => p.from > now)?.from ?? null };
 }
+/** How long someone who's busy now stays that way. `end` is when today ends. What only started this evening isn't all day. */
+export function busyFor(plans, now, end, words) {
+  const { until } = untilWhen(plans, now), sinceMorning = untilWhen(plans, end - DAY);
+  if (sinceMorning.busy && sinceMorning.until >= end) return "Busy all day";
+  return until >= end + DAY ? "Busy from now on" : `Busy until ${words.time(until)}`;
+}
 /** Plans next to each other when they overlap: each gets `at`, which column, and `of`, how many there are. */
 export function sideBySide(plans, shortest = 25) {
   const out = [];
@@ -422,7 +428,7 @@ function mountCompact(el, frame) {
   /** "Free until 3 pm". For everyone together it's about plans: that nothing is shared doesn't make everyone free. */
   function status(g, plans, now, end) {
     const { busy, until } = untilWhen(plans, now), nobody = g.id === "everyone";
-    if (busy) return until >= end ? "Busy all day" : `Busy until ${words.time(until)}`;
+    if (busy) return busyFor(plans, now, end, words);
     if (until === null || until >= end) return plans.some((p) => p.to > end - DAY && p.from < end) ? (nobody ? "Nothing more" : "Free from now") : nobody ? "Nothing today" : "Free all day";
     return `${nobody ? "Nothing" : "Free"} until ${words.time(until)}`;
   }

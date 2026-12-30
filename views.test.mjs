@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choose, dayName, lanesOf, mount, onDay, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
+import { busyFor, choose, dayName, lanesOf, mount, onDay, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -40,6 +40,16 @@ test("busy until, through what follows right after, and free until", () => {
   assert.deepEqual(untilWhen(plans, at("2027-01-12T11:00")), { busy: false, until: at("2027-01-12T15:00") });
   assert.deepEqual(untilWhen(plans, at("2027-01-12T16:00")), { busy: false, until: null });
   assert.deepEqual(stretches(plans).map((s) => s.plans.length), [1, 2, 1]);
+});
+
+test("busy past midnight says until when, and all day only for the whole day", () => {
+  const end = at("2027-01-13T00:00"), now = at("2027-01-12T23:00"), say = (...plans) => busyFor(plans, now, end, twelve);
+  assert.equal(say(plan("2027-01-12T22:00", "2027-01-13T06:00")), "Busy until 6 am");
+  assert.equal(say(plan("2027-01-12T22:00", "2027-01-13T00:00")), "Busy until 12 am");
+  assert.equal(say(plan("2027-01-12T22:00", "2027-01-15T00:00")), "Busy from now on");
+  assert.equal(say(plan("2027-01-12T00:00", "2027-01-13T00:00")), "Busy all day");
+  assert.equal(say(plan("2027-01-11T20:00", "2027-01-13T06:00")), "Busy all day");
+  assert.equal(say(plan("2027-01-11T20:00", "2027-01-12T09:00"), plan("2027-01-12T22:00", "2027-01-13T06:00")), "Busy until 6 am");
 });
 
 test("plans that overlap are next to each other", () => {
