@@ -248,6 +248,12 @@ test("setting up opens to the list, without a title or a way back of its own", a
   assert.deepEqual(did, ["close"]);
 });
 
+test("the page has the month's name in full, and a short one for a phone", async (t) => {
+  const { el } = await show(t, "page", { calendars: [link] }), [whole, brief] = ["whole", "brief"].map((c) => el.all.find((e) => e.attributes.class === c)?.textContent);
+  assert.match(whole, /January 2027/);
+  assert.match(brief, /Jan 2027/);
+});
+
 test("everything that leads to setting up asks the frame for it", async (t) => {
   for (const [view, label] of [["compact", "Tap to add one"], ["standard", "Tap to add one"], ["page", "Set up calendars"], ["page", "Add a calendar"]]) {
     const { press, did } = await show(t, view);

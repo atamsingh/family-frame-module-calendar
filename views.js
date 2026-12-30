@@ -542,6 +542,14 @@ function fitBare(root, letters) {
   if (words > both * 1.25) set(words, 0);
   else set(both, Math.min(both, most));
 }
+/** A message in two lines gets a box as wide as its words, so it's in the middle and not at the left with room next to it. */
+function hug(root) {
+  const say = root.querySelector(".say"), range = document.createRange();
+  if (!say) return;
+  range.selectNodeContents(say);
+  const wide = Math.max(...[...say.children].map((e) => { range.selectNodeContents(e); return range.getBoundingClientRect().width; }));
+  if (wide < say.clientWidth - 2) say.style.width = `${Math.ceil(wide) + 1}px`;
+}
 /** Today, before the server half has said it. */
 const todayHere = () => dayOf(-new Date().getTimezoneOffset() + Date.now() / 60_000);
 /** Letters `z` times as large as they usually are. In a tile, `1em` already has in it what someone wants. */
@@ -629,7 +637,7 @@ function mountCompact(el, frame) {
     if (telling) return; // it's for a few seconds, and then everything is drawn again
     const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [];
     const say = emptyWords(data, problem, groups.length), room = roomIn(root, frame), letters = lettersIn(frame, room);
-    if (say) { root.className = "compact"; root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); return fitBare(root, letters); }
+    if (say) { root.className = "compact"; root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
     const fit = fitCompact(room.wide, room.tall, groups.length, letters), press = (h) => letters.press(h, fit.z), roomy = (h) => letters.roomy(h, fit.z), wide = room.wide / fit.z, now = feed.now(), page = (day) => frame.openFull({ day: dayText(day) });
     const of = (g) => data.plans.filter((p) => p.busy && p.groups[0].id === g.id), nowSays = (g) => status(g, of(g), now, (data.today + 1) * DAY);
     const label = (g, name, text, brief = text) => [who(frame, g), h("div", null, h("b", null, name), h("small", { class: text.startsWith("Busy") ? "on" : "" }, brief))];
@@ -1043,7 +1051,7 @@ function mountStandard(el, frame) {
 
   function draw(data, problem) {
     const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length), room = roomIn(root, frame), letters = lettersIn(frame, room);
-    if (say) { root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); return fitBare(root, letters); }
+    if (say) { root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
     if (details) {
       // What doesn't fit scrolls, so this only has to be wide enough.
       const usual = between(1, Math.min(room.wide / 24, room.tall / 13), 1.7), larger = letters.times(usual, (n) => (room.wide / (usual * n) >= 13 ? 0 : -1)), z = usual * larger, day = Math.max(data.today, dayOf(details.from));
@@ -1091,7 +1099,7 @@ const FIELDS = `
 `;
 
 const PAGE = `
-  .page { height: 100%; padding: .4em .5em .5em; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .5em; container-type: size; }
+  .page { height: 100%; padding: .4em .5em .5em; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: .5em; container-type: size; }
   .page button { touch-action: manipulation; }
   .top { display: flex; align-items: center; gap: .5em; min-height: 2.4em; }
   .top h1 { flex: 1; min-width: 0; font: 700 1.5em/1.2 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 .2em; }
@@ -1107,7 +1115,7 @@ const PAGE = `
 
   .month { grid-area: month; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: .15em; }
   .nav { display: flex; align-items: center; gap: .3em; }
-  .nav h2 { flex: 1; min-width: 0; text-align: center; font: 700 1.3em/1.2 var(--font-display); overflow-wrap: break-word; }
+  .nav h2 { flex: 1; min-width: 0; text-align: center; font: 700 1.3em/1.2 var(--font-display); overflow-wrap: break-word; } .nav .brief { display: none; }
   .days7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .days7 > span { text-align: center; color: var(--dim); font-size: .85em; line-height: 1.8; }
   .cells { min-height: 0; grid-auto-rows: minmax(2.75em, 3.5em); }
@@ -1164,10 +1172,16 @@ const PAGE = `
   @container (min-aspect-ratio: 11/10) and (max-height: 26em) { .cells { grid-template-rows: repeat(6, 2.7em); } .pills { flex-wrap: nowrap; overflow: auto; scrollbar-width: none; } .each .pills { flex-wrap: wrap; } }
   @container (max-height: 24em) { .body.form { display: block; overflow: auto; } .fields { overflow: visible; } .end { margin-top: .8em; } }
   @container (max-width: 30em) {
-    .top .add { padding: 0; } .top .add span { display: none; }
+    .top { gap: .3em; } .top h1 { font-size: 1.4em; margin: 0 .1em; } .top .add { padding: 0; } .top .add span { display: none; } .nav .whole { display: none; } .nav .brief { display: inline; }
     .cells { grid-auto-rows: 2.75em; } .plan > button { grid-template-columns: 1.7em minmax(0, 1fr) auto; gap: 0 .4em; } .plan .t { grid-column: 2; grid-row: 2; font-size: .9em; } .plan .dots { grid-column: 1; grid-row: 1; } .plan b { grid-column: 2; grid-row: 1; } .plan .w { display: none; } .plan svg { grid-column: 3; grid-row: 1; } .plan .details { padding-left: 2.3em; }
     .hours { --least: 4.7em; } .plans h2 small { display: none; } .gname .ff-face { display: none; } .pills { flex-wrap: nowrap; overflow: auto; scrollbar-width: none; margin-right: -.5em; } .each .pills { flex-wrap: wrap; }
     .colhead h2 { order: -1; flex-basis: 100%; }  .colhead .wide { margin-left: auto; }
+    .plans h2 { text-wrap: balance; } .form .times input[type=date] { flex: 1.1; }
+  }
+  /* On a small phone hardly a plan fits under the month, so they scroll together. */
+  @container (max-width: 30em) and (max-height: 36em) {
+    .body:not(.columns, .form) { grid-template-rows: repeat(3, max-content); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+    .body:not(.columns, .form) .month { grid-template-rows: repeat(3, max-content); } .body:not(.columns, .form) .rows { overflow: visible; }
   }
   @media (pointer: coarse) { .page { font-size: max(1em, 16px); } .plan > button, .form .check { min-height: 44px; } }
 `;
@@ -1472,7 +1486,7 @@ function mountPage(el, frame) {
       else { turn(Math.sign(by)); [...body.querySelectorAll(".cells button")].find((c) => c.dataset.key === `d${from + by}`)?.focus(); }
     });
     const month = h("div", { class: "month" },
-      h("div", { class: "nav" }, h("button", { class: "btn round", key: "before", "aria-label": "Month before", onclick: () => turn(-1) }, icon("back")), h("h2", { "aria-live": "polite" }, dated(firstOf(me), { month: "long", year: "numeric" })),
+      h("div", { class: "nav" }, h("button", { class: "btn round", key: "before", "aria-label": "Month before", onclick: () => turn(-1) }, icon("back")), h("h2", { "aria-live": "polite" }, ["long", "short"].map((month) => h("span", { class: month === "long" ? "whole" : "brief" }, dated(firstOf(me), { month, year: "numeric" })))),
         h("button", { class: "btn round", key: "after", "aria-label": "Next month", onclick: () => turn(1) }, icon("next")), h("button", { class: "btn", key: "today", onclick: () => go({ day: null, month: null, plan: null }) }, "Today")),
       h("div", { class: "days7", "aria-hidden": "true" }, Array.from({ length: 7 }, (_, i) => h("span", null, dated(start + i, { weekday: "short" })))), cells);
     swipes(cells, turn);
