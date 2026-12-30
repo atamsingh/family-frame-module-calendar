@@ -5,11 +5,12 @@
 // So links live in `rails.secrets` and in the request that uses them, and hidden titles are dropped while reading,
 // before anything keeps them.
 //
-// Plans are only in memory: they can be read again, and writing them down would keep a free database awake.
+// Plans from links are only in memory: they can be read again, and writing them down would keep a free database awake. Plans
+// people add here are in the store.
 //
 // At the bottom of this file is rrule.js 2.8.1, unchanged, which works out repeating plans. It's in here because a module's
 // server half is one file. Its licence (BSD) is there too.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import dns from "node:dns";
 import https from "node:https";
 import net from "node:net";
@@ -24,6 +25,7 @@ const PATIENCE = 8_000; // how long a view waits for calendars that haven't been
 const BACK = 62, AHEAD = 400; // the days we keep, about 2 months back and 13 ahead
 const LONGEST_RANGE = 70; // days a view may ask for at once
 const MOST = { calendars: 40, groups: 20, bytes: 10_000_000, redirects: 5, plans: 6000, each: 1000, steps: 60_000 };
+const LOOK = { days: 370, plans: 200 }; // for an assistant, at once
 const TIME = { download: 30_000, read: 15_000, rules: 8_000 };
 
 /** For groups people make. All are dark enough for white text. */
@@ -498,6 +500,147 @@ export async function download(link, { etag, modified, signal } = {}) {
   }
 }
 
+// ---- Plans kept on the frame -------------------------------------------------------------------------------------------
+// Each is one small thing in the store, as `plan:<id>`:
+//   { title, group, start, end, place, notes, repeat, weekdays, until, skip, added }
+// `start` and `end` are what the clock on the wall shows, like "2027-01-12T15:00", or whole days, like "2027-01-12". The end of
+// whole days is the last day itself. Without a time zone, so three o'clock stays three o'clock when the clocks change.
+// A day of a repeating plan is called `<id>.<day>`. What isn't there isn't saved, like `place` or `repeat`.
+
+const KEPT = "kept"; // the calendar they're all in
+/** How often, and how many days a plan like that can last before it would run into the next. */
+const LASTS = { daily: 1, weekly: 7, "every 2 weeks": 14, monthly: 28, yearly: 365 };
+const WEEKLY = new Set(["weekly", "every 2 weeks"]);
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const ROOM = { plans: 5000, title: 120, place: 200, notes: 1000, days: 400 };
+const FIRST_DAY = toDay("2000-01-01"), LAST_DAY = toDay("2100-12-31");
+
+/** Something that can't be done as asked. Its message says what to do instead, to people and assistants alike. */
+export class Refused extends Error {}
+const refuse = (message) => { throw new Refused(message); };
+
+/** "2027-01-12T15:00" or "2027-01-12", as a day and the minutes after it began. Null for anything else, also with a time zone. */
+function whenOf(text) {
+  const [, date, h, m] = /^(\d{4}-\d\d-\d\d)(?:T([01]\d|2[0-3]):([0-5]\d)(?::00)?)?$/.exec(typeof text === "string" ? text.trim() : "") ?? [];
+  const day = toDay(date);
+  return day === null || day < FIRST_DAY || day > LAST_DAY ? null : { day, min: h === undefined ? null : h * 60 + +m };
+}
+const minutesOf = ({ day, min }) => day * 1440 + (min ?? 0);
+const textOf = (at, wholeDay) => (wholeDay ? dayText(Math.floor(at / 1440)) : wallText(at * MINUTE));
+
+/** When a plan is the first time: the day, the minute (null for whole days), and how many minutes it lasts. */
+function spanOf(plan) {
+  const start = whenOf(plan.start), end = whenOf(plan.end);
+  return { ...start, length: minutesOf(end) - minutesOf(start) + (start.min === null ? 1440 : 0) };
+}
+const monthOf = (day) => { const d = new Date(day * DAY); return { months: d.getUTCFullYear() * 12 + d.getUTCMonth(), date: d.getUTCDate() }; };
+/** A date in a month, or that month's last day when it's too short. */
+function dayIn(months, date) {
+  const year = Math.floor(months / 12), month = months % 12;
+  return Math.min(Date.UTC(year, month, 1) / DAY + date - 1, Date.UTC(year, month + 1, 0) / DAY);
+}
+const monday = (day) => Math.floor((day + 3) / 7); // day 4 was a Monday
+
+/** Whether a plan starts on a day. */
+export function startsOn(plan, day) {
+  const first = whenOf(plan.start).day;
+  if (!plan.repeat) return day === first;
+  if (day < first || (plan.until && day > toDay(plan.until)) || plan.skip?.includes(dayText(day))) return false;
+  if (WEEKLY.has(plan.repeat)) return plan.weekdays.includes(weekday(day)) && (plan.repeat === "weekly" || (monday(day) - monday(first)) % 2 === 0);
+  if (plan.repeat === "daily") return true;
+  const { months, date } = monthOf(first), here = monthOf(day).months;
+  return (plan.repeat === "monthly" || (here - months) % 12 === 0) && dayIn(here, date) === day;
+}
+/** The days a plan starts on, for what's anywhere between two days. */
+export function startsBetween(plan, from, to) {
+  const { day, length } = spanOf(plan), before = Math.ceil(length / 1440), out = [];
+  if (!plan.repeat) return day < to && day + before >= from ? [day] : [];
+  for (let d = Math.max(day, from - before), last = plan.until ? Math.min(to, toDay(plan.until) + 1) : to; d < last; d++) if (startsOn(plan, d)) out.push(d);
+  return out;
+}
+/** The first day it starts on from some day on, or null. */
+function nextStart(plan, from) {
+  const first = whenOf(plan.start).day;
+  if (!plan.repeat) return first >= from ? first : null;
+  // Without a last day there's always another: at most a year and a bit for each day that was taken out.
+  const last = plan.until ? toDay(plan.until) : Math.max(first, from) + 366 * ((plan.skip?.length ?? 0) + 1);
+  for (let d = Math.max(first, from); d <= last; d++) if (startsOn(plan, d)) return d;
+  return null;
+}
+const isOver = (plan, today) => (plan.repeat ? !!plan.until && toDay(plan.until) < today : minutesOf(whenOf(plan.end)) < today * 1440);
+/** One day of a plan: when it starts and ends, as text. The end of whole days is the last day itself. */
+function onDayOf(plan, day) {
+  const { min, length } = spanOf(plan), start = day * 1440 + (min ?? 0), whole = min === null;
+  return { start: textOf(start, whole), end: textOf(start + length - (whole ? 1440 : 0), whole) };
+}
+
+/** Always the same fields in the same order, and only those that say something. */
+const tidy = (p) => ({
+  title: p.title, group: p.group, start: p.start, end: p.end, ...(p.place ? { place: p.place } : {}), ...(p.notes ? { notes: p.notes } : {}),
+  ...(p.repeat ? { repeat: p.repeat, ...(WEEKLY.has(p.repeat) ? { weekdays: p.weekdays } : {}), ...(p.until ? { until: p.until } : {}), ...(p.skip?.length ? { skip: p.skip } : {}) } : {}), added: p.added,
+});
+/** What was in the store, or null when it isn't something we understand, like from a later version. */
+function fromStore(p) {
+  const start = whenOf(p?.start), end = whenOf(p?.end);
+  if (typeof p?.title !== "string" || !start || !end || (start.min === null) !== (end.min === null) || minutesOf(end) < minutesOf(start)) return null;
+  if (p.repeat && !(Object.hasOwn(LASTS, p.repeat) && (!WEEKLY.has(p.repeat) || (Array.isArray(p.weekdays) && p.weekdays.length)) && (!p.until || toDay(p.until) !== null) && (!p.skip || Array.isArray(p.skip)))) return null;
+  return tidy(p);
+}
+
+const HOW = "Write it like 2027-01-12T15:00, without a time zone, or like 2027-01-12 for a whole day.";
+/**
+ * A plan made from what someone asked for: a new one, or `old` with only what's given changed. All of a repeating plan changes.
+ * With `day`, the times are about that one of its days and all of its days move along; without it, about its first.
+ */
+export function makePlan(ask, old = null, day = null) {
+  const has = (field) => ask[field] !== undefined && ask[field] !== null;
+  const title = has("title") ? plain(ask.title, ROOM.title).replace(/\n/g, " ") : old?.title;
+  if (!title) refuse("Give it a title.");
+  const next = { title, group: has("group") ? ask.group : old?.group, added: old?.added ?? Date.now() };
+  for (const field of ["place", "notes"]) next[field] = has(field) ? plain(ask[field], ROOM[field]) : old?.[field];
+  if (next.place) next.place = next.place.replace(/\n+/g, ", ");
+
+  const was = old && spanOf(old), at = day ?? was?.day;
+  const start = has("start") ? whenOf(ask.start) : was && { day: at, min: was.min };
+  if (!start) refuse(has("start") ? `“${String(ask.start).slice(0, 40)}” isn't a time I can use. ${HOW}` : "Say when it starts.");
+  const whole = start.min === null;
+  let length = whole ? 1440 : 60;
+  if (has("end")) {
+    const end = whenOf(ask.end);
+    if (!end) refuse(`“${String(ask.end).slice(0, 40)}” isn't a time I can use. ${HOW}`);
+    if ((end.min === null) !== whole) refuse("Give both the start and the end a time, or neither of them.");
+    length = minutesOf(end) - minutesOf(start) + (whole ? 1440 : 0);
+    if (length < 0 || (whole && !length)) refuse("It ends before it starts.");
+  } else if (was && (was.min === null) === whole) length = was.length;
+  if (length > ROOM.days * 1440) refuse(`A plan can last ${ROOM.days} days at most.`);
+
+  const repeat = has("repeat") ? ask.repeat : old?.repeat ?? "never";
+  let first = start.day;
+  if (repeat !== "never") {
+    if (!Object.hasOwn(LASTS, repeat)) refuse(`It can repeat ${Object.keys(LASTS).join(", ")}, or never.`);
+    const same = old?.repeat === repeat, moved = same ? start.day - at : 0, monthly = !WEEKLY.has(repeat) && repeat !== "daily";
+    // Moving one day of it moves them all. In months and years it's about the date, since a number of days would drift.
+    const move = (d) => { if (!moved) return d; if (!monthly) return d + moved; const to = monthOf(start.day); return dayIn(monthOf(d).months + to.months - monthOf(at).months, to.date); };
+    if (same && day !== null) first = move(was.day);
+    next.repeat = repeat;
+    if (WEEKLY.has(repeat)) {
+      const asked = Array.isArray(ask.weekdays) ? ask.weekdays : [];
+      if (asked.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) refuse("Those aren't days of the week.");
+      next.weekdays = [...new Set(asked.length ? asked : same ? old.weekdays.map((d) => (((d + moved) % 7) + 7) % 7) : [weekday(first)])].sort();
+      while (!next.weekdays.includes(weekday(first))) first++; // it starts on the first of them
+    } else if (Array.isArray(ask.weekdays) && ask.weekdays.length) refuse("Weekdays are for what repeats weekly or every 2 weeks.");
+    if (has("until") && ask.until !== "" && toDay(ask.until) === null) refuse(`“${String(ask.until).slice(0, 40)}” isn't a day. Write it like 2027-06-30.`);
+    next.until = has("until") ? ask.until : old?.until && (same && day !== null ? dayText(move(toDay(old.until))) : old.until);
+    if (next.until && toDay(next.until) < first) refuse("Its last day is before its first.");
+    if (length > LASTS[repeat] * 1440) refuse("It lasts so long that it would run into the next time.");
+    next.skip = same ? (old.skip ?? []).map((d) => dayText(day === null ? toDay(d) : move(toDay(d)))) : [];
+  } else if ((has("until") && ask.until !== "") || ask.weekdays?.length) refuse("Say how often it repeats, or leave out its weekdays and last day.");
+  Object.assign(next, { start: textOf(first * 1440 + (start.min ?? 0), whole), end: textOf(first * 1440 + (start.min ?? 0) + length - (whole ? 1440 : 0), whole) });
+  if (next.skip?.length) { const bare = { ...next, skip: [] }; next.skip = next.skip.filter((d) => startsOn(bare, toDay(d))); }
+  if (next.repeat && nextStart(next, first) === null) refuse("That leaves no day for it. Remove it instead.");
+  return tidy(next);
+}
+
 // ---- The module --------------------------------------------------------------------------------------------------------
 
 const wrong = (error, status = 400) => Response.json({ error }, { status });
@@ -512,9 +655,12 @@ export default async function start(rails) {
   /** What we read, by id: `{ plans, day, timezone, titles, hash, etag, modified, goodAt, triedAt, fails, problem, skipped }`. */
   const read = new Map();
   let groups = [];
+  /** Plans kept on this frame, by id. In the store as `plan:<id>`. */
+  const kept = new Map();
   for (const { key, value } of await rails.store.list()) {
     if (key === "groups" && Array.isArray(value)) groups = value;
     else if (key.startsWith("calendar:") && value?.name) calendars.set(key.slice(9), value);
+    else if (key.startsWith("plan:")) { const plan = fromStore(value); if (plan) kept.set(key.slice(5), plan); }
   }
   const stopping = new AbortController();
   const inOrder = () => [...calendars].sort(([, a], [, b]) => a.added - b.added);
@@ -619,17 +765,21 @@ export default async function start(rails) {
     });
   }
 
-  /** Everything between two days, as each wall's own clock shows it, so a view never has to think about time zones. */
-  async function plans(from, to, onlyBusy) {
+  /**
+   * Everything between two days, as each wall's own clock shows it, so a view never has to think about time zones. `full` also
+   * gives places and notes.
+   */
+  async function plans(from, to, { onlyBusy = false, full = false } = {}) {
     const timezone = await rails.timezone(), offset = (m) => offsetAt(timezone, m);
     const today = dayOf(wallAt(timezone, Date.now()));
     const known = await allGroups(), ids = new Set(known.map((g) => g.id));
     const first = from * DAY, last = to * DAY, a = momentOf(first, offset), b = momentOf(last, offset);
     const list = [], out = [];
+    const about = (p) => (full ? { ...(p.place ? { place: p.place } : {}), ...(p.notes ? { notes: p.notes } : {}) } : p.place || p.notes || p.repeats ? { more: true } : {});
     const add = (cal, p, start, end) => {
       if (start >= last || (end <= first && !(end === start && start >= first))) return;
       if (onlyBusy && (p.allDay || p.free || end === start)) return;
-      out.push({ id: p.id, cal, ...(p.title ? { title: p.title } : {}), start: p.allDay ? dayText(start / DAY) : wallText(start), end: p.allDay ? dayText(end / DAY) : wallText(end), ...(p.allDay ? { allDay: true } : {}), ...(p.free ? { free: true } : {}), ...(p.place || p.notes ? { more: true } : {}) });
+      out.push({ id: p.id, cal, ...(p.title ? { title: p.title } : {}), start: p.allDay ? dayText(start / DAY) : wallText(start), end: p.allDay ? dayText(end / DAY) : wallText(end), ...(p.allDay ? { allDay: true } : {}), ...(p.free ? { free: true } : {}), ...(p.group ? { group: p.group } : {}), ...(p.repeats ? { repeats: p.repeats } : {}), ...about(p) });
     };
     let loading = false;
     for (const [id, c] of inOrder()) {
@@ -653,14 +803,29 @@ export default async function start(rails) {
         }
       }
     }
+    // Kept plans each have their own group, and their calendar is there for as long as there are any.
+    const forWhom = (p) => (ids.has(p.group) ? p.group : EVERYONE.id), current = new Set(), past = new Set();
+    for (const [id, p] of kept) {
+      const days = startsBetween(p, from, to), { min, length } = spanOf(p), group = forWhom(p);
+      (days.length || !isOver(p, today) ? current : past).add(group);
+      for (const day of days) {
+        const start = day * DAY + (min ?? 0) * MINUTE;
+        add(KEPT, { id: p.repeat ? `${id}.${dayText(day)}` : id, title: p.title, group, allDay: min === null, place: p.place, notes: p.notes, repeats: p.repeat }, start, start + length * MINUTE);
+      }
+    }
+    if (kept.size) list.push({ id: KEPT, name: "Kept on this frame", groups: [...current], counts: true, change: true });
     const shared = await sharedPlans();
     if (shared.length) {
       list.push({ id: SHARED, name: "From other modules", group: EVERYONE.id, counts: true });
       for (const p of shared) add(SHARED, p, p.from, p.to);
     }
     out.sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : x.end > y.end ? -1 : x.end < y.end ? 1 : x.id < y.id ? -1 : 1));
-    const used = new Set(list.map((c) => c.group));
-    return { today: dayText(today), timezone, groups: known.filter((g) => used.has(g.id)), calendars: list, plans: out, any: calendars.size > 0 || shared.length > 0, loading };
+    const used = new Set(list.flatMap((c) => c.groups ?? [c.group]));
+    // Whose plans are all over isn't in the way, but a tile that was set to show them still knows who they are.
+    for (const id of past) if (used.has(id)) past.delete(id);
+    if (list.length && !used.size) used.add(EVERYONE.id);
+    const shown = known.filter((g) => used.has(g.id) || past.has(g.id)).map((g) => (used.has(g.id) ? g : { ...g, past: true }));
+    return { today: dayText(today), timezone, groups: shown, calendars: list, plans: out, any: calendars.size > 0 || shared.length > 0 || kept.size > 0, loading };
   }
 
   /** Smaller on the way out: the frame's host counts what it sends. */
@@ -670,23 +835,32 @@ export default async function start(rails) {
     return new Response(gzipSync(json), { headers: { "content-type": "application/json", "content-encoding": "gzip", vary: "accept-encoding" } });
   }
 
-  async function answerPlans(request, params) {
-    const from = toDay(params.get("from")), to = toDay(params.get("to"));
-    if (from === null || to === null || to <= from || to - from > LONGEST_RANGE) return wrong("Ask for a few days at a time.");
+  /** Reads what's old, after a sleep or a start. Waits only for what has never been read. */
+  async function catchUp() {
     const links = inOrder().filter(([, c]) => c.kind === "link").map(([id]) => read.get(id));
     const never = links.some((r) => !r?.plans && !r?.problem);
     if (never || links.some((r) => r.fails < 5 && Date.now() - r.triedAt > STALE)) {
       const reading = round();
       if (never) await Promise.race([reading, new Promise((ok) => setTimeout(ok, PATIENCE))]);
     }
-    const out = await plans(from, to, params.get("busy") === "1");
+  }
+
+  async function answerPlans(request, params) {
+    const from = toDay(params.get("from")), to = toDay(params.get("to"));
+    if (from === null || to === null || to <= from || to - from > LONGEST_RANGE) return wrong("Ask for a few days at a time.");
+    await catchUp();
+    const out = await plans(from, to, { onlyBusy: params.get("busy") === "1" });
     const stamp = hash(JSON.stringify(out));
     return send(request, params.get("have") === stamp ? { same: true, stamp } : { ...out, stamp });
   }
 
-  /** Place and notes, which most plans never need. */
-  function details(params) {
-    const id = params.get("id"), c = calendars.get(params.get("cal"));
+  /** Place and notes, which most plans never need. Of one that can be changed here, everything a form needs. */
+  async function details(params) {
+    const id = params.get("id"), home = writable.get(params.get("cal")), c = calendars.get(params.get("cal"));
+    if (home) {
+      const plan = await home.get(id);
+      return Response.json(plan ? { place: plan.place ?? null, notes: plan.notes ?? null, repeats: !!plan.repeat, plan } : { gone: true, place: null, notes: null });
+    }
     const p = c && read.get(params.get("cal"))?.plans?.find((x) => x.id === id);
     return Response.json(p && c.titles ? { place: p.place, notes: p.notes, repeats: p.rid !== null } : { place: null, notes: null });
   }
@@ -818,6 +992,231 @@ export default async function start(rails) {
     return Response.json({ ok: true });
   });
 
+  // ---- Adding, changing and removing plans --------------------------------------------------------------------------------
+  // The page and the actions for assistants come through here. Each place that plans can be changed in, by the id of its
+  // calendar, has the same few functions: `get`, `has`, `add`, `change` and `remove`. Today that's only this frame. A calendar
+  // with a sign-in would be one more, with the same way to describe a plan (see `makePlan`).
+
+  /** The same words, however they were typed. */
+  const alike = (a, b) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+  const GONE = "Someone has removed this plan.";
+
+  const frameHome = {
+    group: async (plan) => ((await allGroups()).some((g) => g.id === plan.group) ? plan.group : EVERYONE.id),
+    split(id) {
+      const [, key, date] = /^([\w-]{1,40})(?:\.(\d{4}-\d\d-\d\d))?$/.exec(String(id ?? "")) ?? [];
+      const plan = kept.get(key), day = toDay(date);
+      return plan && (day === null || (plan.repeat && startsOn(plan, day))) ? { key, day, plan } : null;
+    },
+    has: (id) => frameHome.split(id) !== null,
+    /** One plan, or null. The times are its first, and `day` is which of its days the id is about. */
+    async get(id) {
+      const found = this.split(id);
+      return found && { ...found.plan, id: found.key, group: await this.group(found.plan), ...(found.day === null ? {} : { day: dayText(found.day) }) };
+    },
+    async put(key, plan) {
+      try { await rails.store.put(`plan:${key}`, plan); } catch { refuse("It couldn't be saved. Try again in a bit."); }
+      kept.set(key, plan);
+    },
+    /** How a plan is told about: like one from any calendar, with how it repeats. */
+    async tell(key, plan, day = null) {
+      const at = day ?? nextStart(plan, whenOf(plan.start).day) ?? whenOf(plan.start).day;
+      const { skip: _, added: __, ...rest } = plan;
+      return { ...rest, id: plan.repeat ? `${key}.${dayText(at)}` : key, group: await this.group(plan), ...onDayOf(plan, at) };
+    },
+    /** Adds it, unless it's there: the same title, start and group. Then it says which one that is. */
+    async add(ask) {
+      const plan = makePlan(ask), group = await this.group(plan), { day } = whenOf(plan.start);
+      for (const [key, p] of kept) {
+        if (alike(p.title, plan.title) && whenOf(p.start).min === whenOf(plan.start).min && startsOn(p, day) && (await this.group(p)) === group) {
+          const same = spanOf(p).length === spanOf(plan).length && ["place", "notes", "repeat", "until"].every((f) => (p[f] ?? "") === (plan[f] ?? "")) && String(p.weekdays) === String(plan.weekdays);
+          return { there: true, same, plan: await this.tell(key, p, day) };
+        }
+      }
+      if (kept.size >= ROOM.plans) refuse(`There's room for ${ROOM.plans} plans on this frame, and that's how many there are. Remove some old ones first.`);
+      const key = randomBytes(6).toString("base64url");
+      await this.put(key, plan);
+      return { plan: await this.tell(key, plan) };
+    },
+    /** Changes what's given, for all of its days. `near` is the day someone was looking at. */
+    async change(id, ask, near = null) {
+      const found = this.split(id) ?? refuse(GONE), next = makePlan(ask, found.plan, found.day);
+      // Nothing new isn't written: a free database sleeps when it's left alone.
+      if (JSON.stringify(next) !== JSON.stringify(found.plan)) await this.put(found.key, next);
+      return { plan: await this.tell(found.key, next, nextStart(next, near ?? found.day ?? 0)) };
+    },
+    /** All of it, or one of its days. */
+    async remove(id, all) {
+      const found = this.split(id) ?? refuse(GONE), { key, plan, day } = found;
+      const said = await this.tell(key, plan, day);
+      if (plan.repeat && !all) {
+        if (day === null) refuse("This one repeats. Say which day, or that all of them go.");
+        const next = tidy({ ...plan, skip: [...(plan.skip ?? []), dayText(day)].sort() });
+        if (nextStart(next, 0) !== null) { await this.put(key, next); return { plan: said, only: dayText(day) }; }
+      }
+      await rails.store.delete(`plan:${key}`);
+      kept.delete(key);
+      return { plan: said };
+    },
+  };
+  /** Where plans can be changed, by calendar. */
+  const writable = new Map([[KEPT, frameHome]]);
+
+  const homeFor = (cal) => writable.get(cal ?? KEPT) ?? refuse("Plans in that calendar can only be changed there.");
+  /** The group is one there is, or the plan would end up with everyone without anybody saying so. */
+  async function checkGroup(ask, needed) {
+    if (needed || ask.group !== undefined) if (!(await allGroups()).some((g) => g.id === ask.group)) refuse("Choose who or what it's for.");
+  }
+  /** A plan that a linked calendar has already, with the same title, start and group. Hidden titles are never compared. */
+  async function linked(ask) {
+    const start = whenOf(ask.start), timezone = await rails.timezone(), title = typeof ask.title === "string" ? ask.title : "";
+    if (!start || !title) return null;
+    for (const [id, c] of calendars) {
+      if (c.group !== ask.group || !c.titles) continue;
+      const p = read.get(id)?.plans?.find((x) => x.title && alike(x.title, title) && (x.allDay ? start.min === null && x.start === dayText(start.day) : start.min !== null && wallAt(timezone, x.start) === minutesOf(start) * MINUTE));
+      if (p) return { id: p.id, calendar: c.name, title: p.title };
+    }
+    return null;
+  }
+
+  /** For the page: one plan at a time, and it says in words what's wrong. */
+  const forPage = (act) => (body) => inLine(async () => {
+    try { return Response.json({ ok: true, ...(await act(body)) }); } catch (error) {
+      if (error instanceof Refused) return wrong(error.message);
+      throw error;
+    }
+  });
+  const forPlans = {
+    "add-plan": forPage(async ({ cal, ...ask }) => {
+      await checkGroup(ask, true);
+      const other = ask.repeat && ask.repeat !== "never" ? null : await linked(ask);
+      if (other) refuse(`That plan is there already, in the calendar ${other.calendar}.`);
+      const said = await homeFor(cal).add(ask);
+      if (said.there && !said.same) refuse("There's a plan with that title and start already. Change that one, or give this one another title.");
+      if (!said.there) rails.refresh();
+      return said;
+    }),
+    "change-plan": forPage(async ({ cal, id, near, ...ask }) => {
+      await checkGroup(ask, false);
+      const said = await homeFor(cal).change(id, ask, toDay(near));
+      rails.refresh();
+      return said;
+    }),
+    // One that's gone already is what they wanted.
+    "remove-plan": forPage(async ({ cal, id, all }) => {
+      const home = homeFor(cal), said = home.has(id) ? await home.remove(id, all === true) : {};
+      rails.refresh();
+      return said;
+    }),
+  };
+
+  // ---- For assistants -------------------------------------------------------------------------------------------------------
+  // What goes out here has names instead of ids for groups, and never more than a screen may show.
+
+  /** Who or what a name is about. */
+  async function named(name) {
+    const all = await allGroups(), found = all.filter((g) => alike(g.name, String(name ?? "")));
+    if (found.length === 1) return found[0];
+    refuse(found.length ? `There's more than one ${found[0].name}. One of them needs another name first, in the frame's settings.` : `There's nobody and nothing called “${String(name ?? "").slice(0, 40)}”. It's one of: ${all.map((g) => g.name).join(", ")}.`);
+  }
+  const nameOf = (all, id) => all.find((g) => g.id === id)?.name ?? EVERYONE.name;
+  /** As the page wants it, from what an assistant says. */
+  async function heard({ for: whom, weekdays, until, ...ask }) {
+    return { ...ask, ...(whom === undefined ? {} : { group: (await named(whom)).id }), ...(weekdays ? { weekdays: weekdays.map((d) => WEEKDAYS.indexOf(d)) } : {}), ...(until === undefined ? {} : { until }) };
+  }
+  async function said({ plan: { id, title, start, end, group, repeat, weekdays, until, place } }) {
+    return { id, title, start, end, for: nameOf(await allGroups(), group), ...(repeat ? { repeat, ...(weekdays ? { weekdays: weekdays.map((d) => WEEKDAYS[d]) } : {}), ...(until ? { until } : {}) } : {}), ...(place ? { place } : {}) };
+  }
+  /** Why a plan that isn't ours can't be changed. */
+  async function notHere(id) {
+    for (const [key, c] of calendars) {
+      if (c.kind === "hours" ? new RegExp(`^${key.slice(0, 8)}-?\\d+$`).test(id) : read.get(key)?.plans?.some((p) => p.id === id)) return c.kind === "hours" ? `That's from the regular hours “${c.name}”. People change those on the frame, in Set up Calendar.` : `That's from the linked calendar “${c.name}”. It can only be changed in that calendar itself, not here.`;
+    }
+    return (await sharedPlans()).some((p) => p.id === id) ? "That's from another module on the frame, and can't be changed here." : "There's no plan with that id. It may have been removed. Look for it with calendar_plans.";
+  }
+  /** Does something with each of a list, one after the other. One that can't be done doesn't stop the rest. */
+  async function each(list, about, act) {
+    const problems = [];
+    let done = 0;
+    for (const one of list) {
+      try { await act(one); done++; } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.push({ ...about(one), problem: error.message });
+      }
+    }
+    if (done) rails.refresh();
+    return problems.length ? { problems } : {};
+  }
+  const homeWith = (id) => [...writable.values()].find((h) => h.has(id));
+  const idAndTitle = (id) => ({ id });
+
+  const actions = {
+    async plans({ from, to, search, for: whom, notes }) {
+      const timezone = await rails.timezone(), today = dayOf(wallAt(timezone, Date.now()));
+      const first = from === undefined ? today : toDay(from), last = to === undefined ? (first ?? 0) + 6 : toDay(to);
+      if (first === null || last === null) refuse("Those aren't days. Write them like 2027-01-12.");
+      if (last < first) refuse("The last day is before the first.");
+      if (last - first >= LOOK.days) refuse(`That's too long. Ask for ${LOOK.days} days at most.`);
+      const group = whom === undefined ? null : await named(whom), wanted = (search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      await catchUp();
+      const all = await allGroups(), known = await plans(first, last + 1, { full: true }), cals = new Map(known.calendars.map((c) => [c.id, c]));
+      const ofGroup = (p) => p.group ?? cals.get(p.cal).group;
+      const fits = (p) => (!group || ofGroup(p) === group.id) && wanted.every((w) => `${p.title ?? "Busy"}\n${p.place ?? ""}\n${p.notes ?? ""}`.toLowerCase().includes(w));
+      const found = known.plans.filter((p) => !cals.get(p.cal).hours && fits(p));
+      const hours = known.calendars.filter((c) => c.hours && fits({ cal: c.id, title: c.name })).map((c) => ({ c, h: calendars.get(c.id) }));
+      const late = known.calendars.filter((c) => c.behind).map((c) => c.name), out = found.slice(0, LOOK.plans);
+      return {
+        plans: out.map((p) => {
+          const c = cals.get(p.cal);
+          return {
+            id: p.id, title: p.title ?? "Busy", start: p.start, end: p.allDay ? dayText(toDay(p.end) - 1) : p.end, for: nameOf(all, ofGroup(p)), can_change: !!c.change,
+            ...(c.change ? {} : { calendar: c.name }), ...(p.repeats ? { repeats: p.repeats } : {}), ...(p.place ? { place: p.place } : {}), ...(p.notes ? (notes ? { notes: p.notes } : { has_notes: true }) : {}),
+          };
+        }),
+        ...(found.length > out.length ? { left_out: found.length - out.length, tip: "Ask for fewer days, or search." } : {}),
+        ...(hours.length ? { regular_hours: hours.map(({ c, h }) => ({ title: c.name, for: nameOf(all, c.group), weekdays: h.days.map((d) => WEEKDAYS[d]), from: h.from, to: h.to })) } : {}),
+        ...(out.some((p) => !cals.get(p.cal).change) ? { note: "Plans with can_change false can't be changed here, only in the calendar they come from." } : {}),
+        ...(late.length ? { may_be_old: late } : {}), ...(known.loading ? { still_reading: true } : {}),
+        groups: all.map((g) => g.name),
+      };
+    },
+
+    add: ({ plans: list }) => inLine(async () => {
+      const added = [], already = [];
+      const trouble = await each(list, (p) => ({ title: p.title, start: p.start }), async (p) => {
+        const ask = await heard(p);
+        await checkGroup(ask, true);
+        const other = p.repeat && p.repeat !== "never" ? null : await linked(ask);
+        if (other) return void already.push({ id: other.id, title: other.title, start: p.start, for: p.for, calendar: other.calendar });
+        const answer = await homeFor(KEPT).add(ask);
+        if (answer.there) already.push({ ...(await said(answer)), ...(answer.same ? {} : { note: "It's there with other details than you gave. Use calendar_change if they should be different." }) });
+        else added.push(await said(answer));
+      });
+      return { added, ...(already.length ? { already_there: already } : {}), ...trouble };
+    }),
+
+    change: ({ plans: list }) => inLine(async () => {
+      const changed = [];
+      const trouble = await each(list, (p) => idAndTitle(p.id), async ({ id, ...p }) => {
+        const home = homeWith(id) ?? refuse(await notHere(id)), ask = await heard(p);
+        await checkGroup(ask, false);
+        changed.push(await said(await home.change(id, ask)));
+      });
+      return { changed, ...trouble };
+    }),
+
+    remove: ({ ids, all }) => inLine(async () => {
+      const removed = [], whole = new Set(), keyOf = (id) => id.split(".")[0];
+      const trouble = await each([...new Set(ids)], idAndTitle, async (id) => {
+        if (whole.has(keyOf(id))) return; // another of its days was in the list, and all of them went with that
+        const home = homeWith(id) ?? refuse(await notHere(id)), answer = await home.remove(id, all === true), { title, start, repeat, for: whom } = await said(answer);
+        if (!answer.only) whole.add(keyOf(id));
+        removed.push({ id, title, for: whom, ...(answer.only ? { start, removed: "only this day" } : repeat ? { removed: "all of them" } : { start }) });
+      });
+      return { removed, ...trouble };
+    }),
+  };
+
   let refreshedAt = 0;
   /** Everything again, now. Not more than once in ten seconds, however often someone presses. */
   async function readAll() {
@@ -830,14 +1229,16 @@ export default async function start(rails) {
     return Response.json({ ok: true, late });
   }
 
-  const changes = { calendar: saveCalendar, remove, group: saveGroup, "remove-group": removeGroup, refresh: readAll };
+  const changes = { ...forPlans, calendar: saveCalendar, remove, group: saveGroup, "remove-group": removeGroup, refresh: readAll };
 
   return {
+    actions,
     async fetch(request) {
       const { pathname, searchParams } = new URL(request.url), path = pathname.slice(1);
       if (request.method === "GET") {
         if (path === "plans") return answerPlans(request, searchParams);
         if (path === "plan") return details(searchParams);
+        if (path === "for") return Response.json(await allGroups());
         if (path === "setup") return send(request, await setup());
         if (path === "groups") {
           const q = (searchParams.get("q") ?? "").trim().toLowerCase();

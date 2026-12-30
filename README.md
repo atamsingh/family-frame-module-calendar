@@ -1,8 +1,7 @@
 # Calendar
 
 Your calendars on the wall, for [Family Frame](https://github.com/atamsingh/family-frame). See who's busy and when, or a month, a few
-days or a list. For Google, Apple, Outlook and any other calendar with a private iCal link. It only looks: nothing here can change a
-calendar.
+days or a list. For Google, Apple, Outlook and any other calendar with a private iCal link, and for plans you add right on the wall.
 
 ![The full page, by day and at night](docs/page.png)
 
@@ -15,7 +14,29 @@ atamsingh/family-frame-module-calendar
 ```
 
 You get the newest version, pinned: it won't change until you choose to. Then **Set up Calendar** opens by itself. Press **Add a
-calendar** there.
+calendar** there. Or skip that, and just [add plans](#add-a-plan).
+
+## Add a plan
+
+On the full page, choose a day and press **Add a plan**. It can be for someone in the family, a group or everyone, and it can repeat.
+
+![Adding a plan](docs/plan.png)
+
+- **It's kept on your frame.** It shows in every view, but not in anyone's Google or Apple calendar.
+- **To change or remove it**, tap it on the full page. If it repeats, you can remove one day or all of them. A change is for all of them.
+- **Plans from a link can only be changed in their own calendar.** Tap one to see which.
+- On the 31st of every month means the last day of shorter ones. And 29 February is 28 February in other years.
+
+### With Claude or another assistant
+
+Connect one in your frame's Settings, under Assistants. Then just ask, or give it a photo of a schedule: "Put these games in Maya's
+calendar."
+
+| It can | |
+|---|---|
+| See plans | Between two days, for someone, or with some words in it. A plan that shows as "Busy" stays "Busy" |
+| Add plans | Up to 60 at once. One with the same title, start and person or group isn't added twice |
+| Change plans, remove plans | Only those kept on your frame |
 
 ## Set it up
 
@@ -57,7 +78,7 @@ service may take some hours to put a change in.
 |---|---|---|
 | Compact | 12x6, 12x4, 12x3, 12x2, 8x3, 6x4, 6x3 | Who's busy today, and until when. Tomorrow too when there's room. Tap a plan to see what it is, or an empty spot to see how long someone is free |
 | Standard | 12x12, 12x8, 12x6, 8x8, 8x6, 6x8, 6x6, 6x4, 4x6, 4x4 | A month, a few days with hours, or a list. Tap a plan for its details, or a day for its page |
-| Page | Full page | The month, and the plans of the day you tap. **Show in calendar** puts everyone's day next to each other |
+| Page | Full page | The month, and the plans of the day you tap. **Show in calendar** puts everyone's day next to each other. **Add a plan** is here too |
 
 Compact leaves out whole days, plans marked as free, and calendars that don't count.
 
@@ -93,12 +114,13 @@ Each one on the wall has its own.
 | | |
 |---|---|
 | **The links** | Kept by your frame, encrypted. They're used to read the calendar, and never sent to a screen, shown again or written in a log |
-| **The plans** | In your frame's memory, from 2 months back to 13 months ahead. They're read again after a restart, and never saved |
+| **Plans from links** | In your frame's memory, from 2 months back to 13 months ahead. They're read again after a restart, and never saved |
+| **Plans you add** | Saved in your frame, for up to 5000 plans. If you go back to version 1.0.0 they're hidden, and they're back when you update |
 | **To the services** | Your frame asks each calendar's own service for it. Nobody else is asked anything |
 | **What your frame sends** | Up to about 45 MB a month for plans, with five calendars and two screens that show three tiles each. That's if something changes at every check, so usually less. A free host has about 5 GB |
 
 - Only `https` links work, and only to addresses on the internet. A calendar on your own network can't be added.
-- Anyone who's signed in to your frame can add, change and remove calendars here, but can't see a link.
+- Anyone who's signed in to your frame can add, change and remove calendars and plans here, but can't see a link.
 - A calendar can be 10 MB. A plan that repeats without end is cut off, and one calendar that fails never holds up the others.
 
 It also shows what other modules share as `calendar.entry`, under Everyone.
@@ -124,9 +146,13 @@ npx tsx --import ../family-frame-module-calendar/pretend/calendars.mjs src/serve
 [pretend/calendars.mjs](pretend/calendars.mjs) says which others there are. Addresses that end in `.example` stay on your computer. The
 module itself has no setting for this.
 
-**For changing events one day:** what people set up is in `store` as `calendar:<id>`, with a `kind`: `link` or `hours`. A sign-in can be
-another kind, with its secret in `rails.secrets` under the same id, like a link. Each plan keeps its `uid`, its `rid` (which one of a series, or null)
-and its `seq`, next to the calendar it's in.
+**How it's kept:** what people set up is in `store` as `calendar:<id>`, with a `kind`: `link` or `hours`. Plans people add are there as
+`plan:<id>`, and one day of a plan that repeats is called `<id>.<day>`.
+
+**For a calendar with a sign-in, one day:** the page and the assistants add, change and remove plans through `writable` in `server.js`. It
+has one entry now, for this frame: `get`, `has`, `add`, `change` and `remove`. Another kind of calendar would be one more, with its secret
+in `rails.secrets` under its id, like a link. Views show **Change** and **Remove** for every calendar that says `change: true`. Each linked
+plan already keeps its `uid`, its `rid` (which one of a series, or null) and its `seq`.
 
 To redo the pictures, run this in a copy of the Family Frame repo:
 
@@ -134,7 +160,9 @@ To redo the pictures, run this in a copy of the Family Frame repo:
 npm run pictures -- ../family-frame-module-calendar
 ```
 
-To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like `v1.0.0`.
+`wide.png`, `day.png` and `plan.png` are from a real frame with the made-up family.
+
+To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like `v1.1.0`.
 
 ## Licence
 

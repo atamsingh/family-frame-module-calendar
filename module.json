@@ -1,8 +1,8 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Reads Google, Apple, Outlook and any other calendar with a private iCal link. It only looks, and changes nothing.",
-  "version": "1.0.0",
+  "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Reads Google, Apple, Outlook and any other calendar with a private iCal link, and you can add plans that are kept on your frame.",
+  "version": "1.1.0",
   "contract": 1,
   "views": [
     { "id": "compact", "sizes": ["12x3", "6x3", "12x4", "12x6", "8x3", "6x4", "12x2"] },
@@ -28,6 +28,66 @@
       { "value": "12", "label": "12 hour (3 pm)" },
       { "value": "24", "label": "24 hour (15:00)" }
     ] }
+  ],
+  "actions": [
+    {
+      "id": "plans", "title": "See plans", "kind": "look",
+      "description": "The plans between two days, in order: linked calendars and plans kept on the frame together. Without days, today and the 6 days after it. Each has an id, who or what it's for, and can_change. The end of whole days is the last day itself. \"Busy\" means the title is private. Also gives regular_hours, which are the same every week, and groups: the names that \"for\" can be. To find something, search a long stretch, up to 370 days.",
+      "input": { "properties": {
+        "from": { "type": "string", "format": "date", "description": "First day, like 2027-01-12" },
+        "to": { "type": "string", "format": "date", "description": "Last day, included" },
+        "search": { "type": "string", "description": "Only plans with these words in the title, place or notes" },
+        "for": { "type": "string", "description": "Only plans for this person or group, by name. Plans for the whole family are under Everyone" },
+        "notes": { "type": "boolean", "description": "true to get the notes too. Otherwise has_notes says there are some" }
+      } }
+    },
+    {
+      "id": "add", "title": "Add plans", "kind": "change",
+      "description": "Adds plans that are kept on the frame. They show on the wall, and not in anyone's Google or Apple calendar. Send all of them in one call, up to 60, like everything on a photo of a schedule. Something that's the same every week is one plan that repeats. For two people, add it once for each. A plan with the same title, start and group as one that's there isn't added again, so sending a list twice is harmless. Comes back with added, already_there, and problems for those that need fixing: send only those again. Times are the family's, without a time zone.",
+      "input": { "properties": { "plans": { "type": "array", "minItems": 1, "maxItems": 60, "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string" },
+          "for": { "type": "string", "description": "A name: someone in the family, one of the groups, or Everyone. Ask when it isn't clear" },
+          "start": { "type": "string", "description": "Like 2027-01-12T15:00, or 2027-01-12 for a whole day" },
+          "end": { "type": "string", "description": "The same way, and for whole days the last day itself. Left out, it is one hour or one day" },
+          "place": { "type": "string" },
+          "notes": { "type": "string" },
+          "repeat": { "enum": ["never", "daily", "weekly", "every 2 weeks", "monthly", "yearly"] },
+          "weekdays": { "type": "array", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, "description": "For weekly or every 2 weeks, when it is on more days than the one it starts on" },
+          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Left out, it goes on" }
+        },
+        "required": ["title", "for", "start"]
+      } } }, "required": ["plans"] }
+    },
+    {
+      "id": "change", "title": "Change plans", "kind": "change",
+      "description": "Changes plans that have can_change true, by the id from calendar_plans. Give only what should be different; empty text takes a place or notes away. A plan that repeats changes on all of its days: with the id of one day, say where that day's plan should go and the others move the same way. For a single day of it, remove that day and add a plan. Changing how often it repeats starts it anew from that day. Comes back with changed, and problems.",
+      "input": { "properties": { "plans": { "type": "array", "minItems": 1, "maxItems": 60, "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "for": { "type": "string", "description": "A name, to give it to someone else" },
+          "start": { "type": "string", "description": "When it should start. Without a time, it is a whole day" },
+          "end": { "type": "string", "description": "Left out, the plan lasts as long as before" },
+          "place": { "type": "string" },
+          "notes": { "type": "string" },
+          "repeat": { "enum": ["never", "daily", "weekly", "every 2 weeks", "monthly", "yearly"] },
+          "weekdays": { "type": "array", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, "description": "For weekly or every 2 weeks, when it is on more days than the one it starts on" },
+          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Empty text for no last day" }
+        },
+        "required": ["id"]
+      } } }, "required": ["plans"] }
+    },
+    {
+      "id": "remove", "title": "Remove plans", "kind": "remove",
+      "description": "Removes plans that have can_change true, by the id from calendar_plans. For a plan that repeats, the id is one of its days and only that day goes, unless all is true. Comes back with removed, and problems.",
+      "input": { "properties": {
+        "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 60 },
+        "all": { "type": "boolean", "description": "true to remove every day of a plan that repeats, also the past ones" }
+      }, "required": ["ids"] }
+    }
   ],
   "reads": ["calendar.entry"],
   "listens": ["calendar.entry.set", "calendar.entry.removed"]

@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choose, dayName, lanesOf, mount, onDay, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
+import { choose, dayName, lanesOf, mount, onDay, repeatText, sideBySide, stretches, understand, untilWhen, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -87,6 +87,7 @@ class Element extends EventTarget {
   scrollIntoView() {}
   focus() {}
 }
+globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = { hidden: false, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag) };
 const page = new EventTarget(); // for `pointerup` anywhere
 globalThis.addEventListener = page.addEventListener.bind(page);
@@ -275,4 +276,144 @@ test("Cancel while it's saving stays cancelled, also for the next form", async (
   first.press("Cancel");
   await soon();
   assert.match(first.el.textContent, /Sam's work/);
+});
+
+// ---- Plans kept on the frame ---------------------------------------------------------------------------------------------------
+
+test("how often a plan repeats, in words", () => {
+  const say = (p) => repeatText({ start: "2027-01-12T16:00", ...p }, day("2027-01-12"));
+  assert.equal(say({ repeat: "weekly", weekdays: [2] }), "Every week on Tuesday");
+  assert.equal(say({ repeat: "every 2 weeks", weekdays: [0, 1, 4], until: "2027-06-30" }), "Every 2 weeks on Mon, Thu and Sun, until June 30");
+  assert.equal(say({ repeat: "monthly" }), "Every month on day 12");
+  assert.equal(say({ repeat: "yearly", until: "2030-01-12" }), "Every year on January 12, until January 12, 2030");
+  assert.equal(say({ repeat: "daily" }), "Every day");
+});
+
+const keptCalendar = { id: "kept", name: "Kept on this frame", groups: ["person:1", "everyone"], counts: true, change: true };
+const cake = { id: "p1", cal: "kept", title: "Cake", start: "2027-01-12T17:00", end: "2027-01-12T18:00", group: "person:1" };
+/** The full page with these plans. `answers` is what the server half says to a change, by path. */
+let visit = 0; // someone opening the page, and not the same page made anew
+async function showPage(t, plans, { answers = {}, one = {}, anew = false } = {}) {
+  const sent = [], known = { plans };
+  const call = async (path, body) => {
+    if (body) { sent.push({ path, body: JSON.parse(JSON.stringify(body)) }); const said = answers[path]?.(body) ?? { ok: true, plan: { ...cake, ...body, id: body.id ?? "new" } }; if (said instanceof Error) throw said; return said; }
+    if (path === "for") return groups;
+    if (path.startsWith("plan?")) return { place: null, notes: null, plan: { ...cake, weekdays: undefined, ...one } };
+    return { today: "2027-01-12", timezone: "UTC", groups, calendars: [keptCalendar, link], plans: known.plans, any: true, loading: false };
+  };
+  const page = await show(t, "page", undefined, { call, opened: { visit: anew ? visit : ++visit } });
+  return { ...page, sent, known, bad: () => page.el.querySelector("#bad").textContent, value: (id) => page.el.querySelector(`#${id}`).value };
+}
+
+test("adding a plan starts from the chosen day, and says what's missing", async (t) => {
+  const { el, press, type, sent, titles, bad, value } = await showPage(t, []);
+  press("Thursday, January 14, nothing planned");
+  press("Add a plan");
+  await soon();
+  assert.equal(titles()[0], "Add a plan");
+  assert.equal(value("from-day"), "2027-01-14");
+  assert.match(el.textContent, /doesn't go to anyone's Google or Apple calendar/);
+  press("Save");
+  assert.equal(bad(), "Give it a title.");
+  type("title", "Swimming");
+  assert.equal(bad(), "");
+  press("Save");
+  assert.equal(bad(), "Choose who or what it's for.");
+  press("Sam");
+  type("from-time", "16:30");
+  assert.equal(value("to-time"), "17:30", "it stays as long as it was");
+  type("from-day", "2027-01-15");
+  assert.equal(value("to-day"), "2027-01-15");
+  press("Save");
+  await soon();
+  assert.deepEqual(sent, [{ path: "add-plan", body: { title: "Swimming", group: "person:1", place: "", notes: "", start: "2027-01-15T16:30", end: "2027-01-15T17:30", repeat: "never", weekdays: [], until: "" } }]);
+  assert.equal(titles()[0], "Calendar");
+});
+
+test("a half-written plan is there again, until Cancel", async (t) => {
+  const first = await showPage(t, []);
+  first.press("Add a plan");
+  await soon();
+  first.type("title", "Swimming");
+  first.away(); // like a screen that's turned
+  const { press, value, titles } = await showPage(t, [], { anew: true });
+  assert.deepEqual([titles()[0], value("title")], ["Add a plan", "Swimming"]);
+  press("Back");
+  press("Add a plan");
+  assert.equal(value("title"), "Swimming");
+  press("Cancel");
+  press("Add a plan");
+  assert.equal(value("title"), "");
+  press("Cancel");
+});
+
+test("changing a plan sends only what's different", async (t) => {
+  const { press, type, sent, titles } = await showPage(t, [cake]);
+  press("Cake");
+  press("Change");
+  await soon();
+  assert.equal(titles()[0], "Change this plan");
+  type("title", "Big cake");
+  press("Save");
+  await soon();
+  assert.deepEqual(sent, [{ path: "change-plan", body: { title: "Big cake", id: "p1", near: null, cal: "kept" } }]);
+});
+
+test("when it can't be saved, the form stays and says why", async (t) => {
+  const { press, type, bad, value } = await showPage(t, [cake], { answers: { "change-plan": () => new Error("Someone has removed this plan.") } });
+  press("Cake");
+  press("Change");
+  await soon();
+  type("title", "Big cake");
+  press("Save");
+  await soon();
+  assert.deepEqual([bad(), value("title")], ["Someone has removed this plan.", "Big cake"]);
+  press("Cancel");
+});
+
+test("a plan saved after someone left doesn't leave its form behind", async (t) => {
+  let done;
+  const { press, type, away } = await showPage(t, [cake], { answers: { "add-plan": () => new Promise((ok) => { done = ok; }) } });
+  press("Add a plan");
+  await soon();
+  type("title", "Swimming");
+  press("Sam");
+  press("Save");
+  await soon();
+  press("Back");
+  away();
+  done({ ok: true, plan: { ...cake, id: "new" } });
+  await soon();
+  const next = await showPage(t, [cake]);
+  next.press("Add a plan");
+  assert.equal(next.value("title"), "");
+  next.press("Cancel");
+});
+
+test("removing asks first: one day of a repeating plan, or all of them", async (t) => {
+  const { el, press, sent, button } = await showPage(t, [{ ...cake, id: "p1.2027-01-12", repeats: "weekly", more: true }], { one: { repeat: "weekly", weekdays: [2] } });
+  press("Cake");
+  await soon();
+  assert.match(el.textContent, /Every week on Tuesday/);
+  press("Remove");
+  assert.equal(sent.length, 0);
+  press("Keep it");
+  press("Remove");
+  press("Only this day");
+  await soon();
+  press("Remove");
+  press("All of them");
+  await soon();
+  assert.deepEqual(sent.map((s) => [s.path, s.body.id, s.body.all]), [["remove-plan", "p1.2027-01-12", false], ["remove-plan", "p1.2027-01-12", true]]);
+  assert.equal(button("Remove"), undefined, "its details are closed");
+});
+
+test("a plan from a link says where it's changed, and one of two people can be changed for each", async (t) => {
+  const { el, press, button } = await showPage(t, [{ id: "l1", cal: "c1", title: "Dentist", start: "2027-01-12T10:00", end: "2027-01-12T11:00" }, cake, { ...cake, id: "p2", group: "everyone" }]);
+  press("Dentist");
+  assert.match(el.textContent, /From the calendar Sam's work\. It can only be changed there\./);
+  assert.equal(button("Change"), undefined);
+  press("Cake");
+  assert.match(el.textContent, /Kept on this frame\./);
+  assert.equal(el.all.filter((e) => e.tagName === "button" && e.textContent === "Change").length, 2);
 });

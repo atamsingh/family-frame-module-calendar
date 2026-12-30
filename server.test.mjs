@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { test } from "node:test";
 import { asked, calendar, names, places, serve } from "./pretend/calendars.mjs";
-import start, { Problem, download, isPublic, linkFrom, momentOf, offsetAt, plain, readAside, readCalendar, toDay, wallAt } from "./server.js";
+import start, { Problem, Refused, download, isPublic, linkFrom, makePlan, momentOf, offsetAt, plain, readAside, readCalendar, startsBetween, startsOn, toDay, wallAt } from "./server.js";
 
 // ---- Reading iCal --------------------------------------------------------------------------------------------------------
 
@@ -219,7 +219,8 @@ async function open({ kept = new Map(), secrets = new Map(), shared = [], people
     answers.push(text);
     return { status: r.status, ...JSON.parse(text) };
   };
-  return { call, kept, secrets, answers, world, rails, refreshed: () => refreshed, stop: () => server.stop() };
+  const act = async (name, input = {}) => { const said = await server.actions[name](input, { person: "a", name: "Claude" }); answers.push(JSON.stringify(said)); return said; };
+  return { call, act, kept, secrets, answers, world, rails, refreshed: () => refreshed, stop: () => server.stop() };
 }
 const today = (add = 0) => new Date(Math.floor(wallAt("America/New_York", Date.now()) / 86_400_000 + add) * 86_400_000).toISOString().slice(0, 10);
 const week = () => `plans?from=${today()}&to=${today(7)}`;
@@ -385,6 +386,194 @@ test("the compact view only gets what makes someone busy", async (t) => {
   assert.deepEqual(said.plans.map((p) => p.title), ["Busy one"]);
   assert.ok(!said.calendars.some((c) => c.id === id));
   assert.equal((await m.call(week())).plans.filter((p) => p.start.startsWith(today())).length, 4);
+});
+
+// ---- Plans kept on the frame ---------------------------------------------------------------------------------------------------
+
+/** The days a plan starts on in a stretch, as text. */
+const days = (plan, from, to) => startsBetween(plan, toDay(from), toDay(to)).map((d) => new Date(d * 86_400_000).toISOString().slice(0, 10));
+const plan = (more, old, day) => makePlan({ ...(old ? {} : { title: "x", group: "everyone" }), ...more }, old, day === undefined ? null : toDay(day));
+
+test("a plan is an hour or a day unless it says otherwise", () => {
+  const ends = (start, end) => { const p = plan({ start, end }); return [p.start, p.end]; };
+  assert.deepEqual(ends("2027-01-12T15:00"), ["2027-01-12T15:00", "2027-01-12T16:00"]);
+  assert.deepEqual(ends("2027-01-12T23:30"), ["2027-01-12T23:30", "2027-01-13T00:30"]);
+  assert.deepEqual(ends("2027-01-12"), ["2027-01-12", "2027-01-12"]);
+  assert.deepEqual(ends("2027-01-12", "2027-01-14"), ["2027-01-12", "2027-01-14"]);
+  for (const [ask, words] of [[{ start: "2027-01-12T15:00Z" }, /without a time zone/], [{ start: "2027-02-30" }, /isn't a time/], [{ start: "2027-01-12T15:00", end: "2027-01-12" }, /or neither/], [{ start: "2027-01-12T15:00", end: "2027-01-12T14:00" }, /before it starts/], [{}, /when it starts/], [{ title: " ", start: "2027-01-12" }, /title/],
+    [{ start: "2027-01-12", until: "2027-02-01" }, /how often/], [{ start: "2027-01-12", repeat: "daily", weekdays: [1] }, /Weekdays/], [{ start: "2027-01-12", repeat: "daily", until: "2027-01-01" }, /before its first/], [{ start: "2027-01-12", end: "2027-01-14", repeat: "daily" }, /so long/], [{ start: "2027-01-12", repeat: "hourly" }, /can repeat/]]) assert.throws(() => plan(ask), (e) => e instanceof Refused && words.test(e.message), JSON.stringify(ask));
+});
+
+test("how plans repeat", () => {
+  assert.deepEqual(days(plan({ start: "2027-01-31", repeat: "monthly" }), "2027-01-01", "2027-06-01"), ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+  const leap = plan({ start: "2028-02-29", repeat: "yearly" });
+  assert.deepEqual(["2028", "2029", "2032"].map((y) => days(leap, `${y}-01-01`, `${y}-12-31`)), [["2028-02-29"], ["2029-02-28"], ["2032-02-29"]]);
+  // From a Wednesday, on Mondays and Fridays: it starts on the first of them.
+  const two = plan({ start: "2027-01-13T09:00", repeat: "every 2 weeks", weekdays: [1, 5], until: "2027-02-12" });
+  assert.equal(two.start, "2027-01-15T09:00");
+  assert.deepEqual(days(two, "2027-01-01", "2027-03-01"), ["2027-01-15", "2027-01-25", "2027-01-29", "2027-02-08", "2027-02-12"]);
+  assert.deepEqual(days(plan({ start: "2027-01-12", repeat: "daily", until: "2027-01-14" }), "2027-01-01", "2027-02-01"), ["2027-01-12", "2027-01-13", "2027-01-14"]);
+  // One that began before the stretch and is still going on.
+  assert.deepEqual(days(plan({ start: "2027-01-12T22:00", end: "2027-01-13T06:00", repeat: "weekly" }), "2027-01-20", "2027-01-21"), ["2027-01-19"]);
+});
+
+test("changing a plan, and moving a repeating one from any of its days", () => {
+  const one = plan({ start: "2027-01-12T15:00", end: "2027-01-12T17:00", place: "Here" });
+  assert.deepEqual(plan({ start: "2027-01-13T10:00" }, one), { ...one, start: "2027-01-13T10:00", end: "2027-01-13T12:00" });
+  assert.equal(plan({ place: "" }, one).place, undefined);
+  assert.equal(plan({ start: "2027-01-13" }, one).end, "2027-01-13");
+  const week = plan({ start: "2027-01-05T16:00", repeat: "weekly", weekdays: [2, 4], until: "2027-02-25" });
+  week.skip = ["2027-01-14"];
+  const moved = plan({ start: "2027-02-10T17:00" }, week, "2027-02-09");
+  assert.deepEqual([moved.start, moved.weekdays, moved.until, moved.skip], ["2027-01-06T17:00", [3, 5], "2027-02-26", ["2027-01-15"]]);
+  assert.equal(plan({ start: "2027-02-09T18:00" }, week, "2027-02-09").start, "2027-01-05T18:00");
+  assert.deepEqual(plan({ title: "y" }, week, "2027-02-09"), { ...week, title: "y" });
+  // About its first day, like the page's form: then it only starts later.
+  const later = plan({ start: "2027-01-12T16:00", weekdays: [2, 4] }, week);
+  assert.deepEqual([later.start, later.skip], ["2027-01-12T16:00", ["2027-01-14"]]);
+  const month = plan({ start: "2027-01-31", repeat: "monthly" });
+  assert.equal(plan({ start: "2027-02-28T09:00" }, month, "2027-02-28").start, "2027-01-31T09:00", "only its time");
+  assert.equal(plan({ start: "2027-02-27" }, month, "2027-02-28").start, "2027-01-27");
+  assert.equal(plan({ repeat: "never" }, week, "2027-02-09").start, "2027-02-09T16:00");
+  assert.equal(startsOn(moved, toDay("2027-01-15")), false);
+});
+
+test("a frame without any calendar works with plans of its own, also after a restart", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  assert.equal((await m.call(week())).any, false);
+  const { plan: made } = await m.call("add-plan", { title: "Dentist", group: "person:a", start: `${today()}T15:00`, place: "Elm Street" });
+  await m.call("add-plan", { title: "Swimming", group: "person:a", start: `${today()}T17:00`, repeat: "daily" });
+  await m.call("add-plan", { title: "Visit", group: "everyone", start: today(), end: today(1) });
+  assert.deepEqual([...m.kept.keys()].map((k) => k.slice(0, 5)), ["plan:", "plan:", "plan:"]);
+  const again = await open(m);
+  t.after(again.stop);
+  const said = await again.call(week());
+  assert.deepEqual([said.any, said.groups.map((g) => g.name), said.calendars.map((c) => [c.name, c.change])], [true, ["Sam", "Everyone"], [["Kept on this frame", true]]]);
+  assert.deepEqual(said.plans.find((p) => p.title === "Dentist"), { id: made.id, cal: "kept", title: "Dentist", start: `${today()}T15:00`, end: `${today()}T16:00`, group: "person:a", more: true });
+  assert.deepEqual(said.plans.find((p) => p.title === "Visit"), { id: said.plans.find((p) => p.title === "Visit").id, cal: "kept", title: "Visit", start: today(), end: today(2), allDay: true, group: "everyone" });
+  assert.equal(said.plans.filter((p) => p.title === "Swimming").length, 7);
+  assert.deepEqual((await again.call(`${week()}&busy=1`)).plans.filter((p) => p.start.startsWith(today())).map((p) => p.title), ["Dentist", "Swimming"]);
+  assert.equal((await again.call(`plan?cal=kept&id=${made.id}`)).plan.place, "Elm Street");
+});
+
+test("one day of a repeating plan goes, or all of it, and nothing is written twice", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  let writes = 0;
+  const { put } = m.rails.store;
+  m.rails.store.put = (...a) => { writes++; return put(...a); };
+  const ask = { title: "Swimming", group: "person:a", start: `${today()}T17:00`, repeat: "daily", until: today(2) };
+  const { plan: made } = await m.call("add-plan", ask), id = made.id.split(".")[0];
+  assert.equal((await m.call("add-plan", ask)).there, true);
+  await m.call("change-plan", { id, title: "Swimming", start: ask.start });
+  assert.equal(writes, 1);
+  const left = async () => (await m.call(week())).plans.map((p) => p.start.slice(0, 10));
+  await m.call("remove-plan", { id: `${id}.${today(1)}` });
+  await m.call("remove-plan", { id: `${id}.${today(1)}` });
+  assert.deepEqual([await left(), writes], [[today(), today(2)], 2]);
+  assert.match((await m.call("remove-plan", { id })).error, /which day/);
+  // When the last of its days goes, nothing stays behind.
+  await m.call("remove-plan", { id: `${id}.${today()}` });
+  await m.call("remove-plan", { id: `${id}.${today(2)}` });
+  assert.equal(m.kept.size, 0);
+  assert.match((await m.call("change-plan", { id, title: "x" })).error, /has removed/);
+  assert.match((await m.call("add-plan", { ...ask, group: "own:gone" })).error, /who or what/);
+  assert.match((await m.call("add-plan", { ...ask, cal: "other" })).error, /only be changed there/);
+});
+
+test("two people change other things about a plan, and both stay", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  const { plan: { id } } = await m.call("add-plan", { title: "Dinner", group: "everyone", start: `${today()}T18:00` });
+  await Promise.all([m.call("change-plan", { id, title: "Big dinner" }), m.call("change-plan", { id, place: "At home" })]);
+  const { plan: now } = await m.call(`plan?cal=kept&id=${id}`);
+  assert.deepEqual([now.title, now.place], ["Big dinner", "At home"]);
+});
+
+test("plans of someone who left are for everyone, and what a later version kept is left alone", async (t) => {
+  const kept = new Map([["plan:later", { title: "From later", start: "2030", shape: 2 }], ["calendar:odd", null]]), m = await open({ kept });
+  t.after(m.stop);
+  await m.call("add-plan", { title: "Dentist", group: "person:a", start: today() });
+  await m.call("add-plan", { title: "Long ago", group: "person:a", start: "2020-01-01" });
+  m.world.people = [{ id: "b", name: "Maya", color: "#2b6cb0" }];
+  const { plans, groups } = await m.call(week());
+  assert.deepEqual([plans.map((p) => p.group), groups.map((g) => g.id)], [["everyone"], ["everyone"]]);
+  assert.ok(m.kept.has("plan:later"));
+});
+
+test("whose plans are all over isn't in the way", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  await m.call("add-plan", { title: "Long ago", group: "person:a", start: "2020-01-01" });
+  const { groups } = await m.call(week());
+  assert.deepEqual(groups.map((g) => [g.name, !!g.past]), [["Sam", true], ["Everyone", false]]);
+  assert.deepEqual((await m.call("plans?from=2020-01-01&to=2020-01-02")).groups.map((g) => [g.name, !!g.past]), [["Sam", false]]);
+});
+
+test("assistants add twenty plans, and doing it again changes nothing", async (t) => {
+  const m = await open({ people: [{ id: "a", name: "Sam", color: "#b4552d" }, { id: "b", name: "Maya", color: "#2b6cb0" }] });
+  t.after(m.stop);
+  const plans = Array.from({ length: 20 }, (_, i) => ({ title: `Practice ${i}`, for: i % 2 ? "sam" : "Maya", start: `2027-02-${String(i + 1).padStart(2, "0")}T17:00` }));
+  const first = await m.act("add", { plans }), second = await m.act("add", { plans: plans.map((p) => ({ ...p, title: p.title.toUpperCase() })) });
+  assert.deepEqual([first.added.length, second.added.length, second.already_there.length, m.kept.size, first.problems], [20, 0, 20, 20, undefined]);
+  assert.deepEqual(second.already_there.map((p) => p.id), first.added.map((p) => p.id));
+  // The same start for someone else is another plan, and other details are pointed out.
+  const more = await m.act("add", { plans: [{ ...plans[0], for: "Sam" }, { ...plans[0], place: "Gym" }] });
+  assert.equal(more.added.length, 1);
+  assert.match(more.already_there[0].note, /other details/);
+});
+
+test("assistants get what can be done, and a reason for what can't", async (t) => {
+  serve("cal.example/linked.ics", onDay(row("Dentist", 0, "15:00", "16:00", "DESCRIPTION:Bring the form"), 0));
+  const m = await open();
+  t.after(m.stop);
+  await m.call("calendar", { name: "Work", link: "https://cal.example/linked.ics", group: "person:a" });
+  await m.call("calendar", { kind: "hours", name: "Shop", days: [0, 1, 2, 3, 4, 5, 6], from: "09:00", to: "17:00", group: "person:a" });
+  const { added, already_there, problems } = await m.act("add", { plans: [{ title: "dentist", for: "Sam", start: `${today()}T15:00` }, { title: "Swimming", for: "Sam", start: `${today()}T17:00`, repeat: "weekly" }, { title: "x", for: "Nobody", start: today() }, { title: "y", for: "Sam", start: "soon" }] });
+  assert.deepEqual([added.map((p) => p.title), already_there.map((p) => p.calendar), problems.map((p) => p.title)], [["Swimming"], ["Work"], ["x", "y"]]);
+  assert.match(problems[0].problem, /Sam, Everyone/);
+  const { plans, regular_hours, note, groups } = await m.act("plans");
+  assert.deepEqual(plans.map((p) => [p.title, p.can_change, p.for]), [["Dentist", false, "Sam"], ["Swimming", true, "Sam"]]);
+  assert.deepEqual([regular_hours[0].from, groups, plans[0].notes, plans[0].has_notes], ["09:00", ["Sam", "Everyone"], undefined, true]);
+  assert.match(note, /can't be changed here/);
+  assert.equal((await m.act("plans", { notes: true, search: "form BRING" })).plans[0].notes, "Bring the form");
+  assert.deepEqual((await m.act("plans", { for: "Everyone" })).plans, []);
+  const changed = await m.act("change", { plans: [{ id: plans[0].id, title: "x" }, { id: plans[1].id, start: `${today(1)}T18:00` }, { id: "nope", title: "x" }] });
+  assert.deepEqual(changed.changed.map((p) => p.start), [`${today(1)}T18:00`]);
+  assert.deepEqual(changed.problems.map((p) => /linked calendar “Work”|no plan with that id/.test(p.problem)), [true, true]);
+  const id = changed.changed[0].id;
+  assert.equal((await m.act("remove", { ids: [id] })).removed[0].removed, "only this day");
+  assert.equal(m.kept.size, 3);
+  const next = (await m.act("plans", { from: today(2), to: today(20), search: "swimming" })).plans.map((p) => p.id);
+  assert.equal((await m.act("remove", { ids: next, all: true })).problems, undefined);
+  assert.equal(m.kept.size, 2);
+  for (const range of [{ from: today(1), to: today() }, { from: today(), to: today(400) }]) await assert.rejects(m.act("plans", range), Refused);
+});
+
+test("private titles and links never get to an assistant", async (t) => {
+  serve("cal.example/secret-part.ics", onDay(row("Secret title", 0, "10:00", "11:00", "LOCATION:Secret place", "DESCRIPTION:Secret notes"), 0));
+  const m = await open();
+  t.after(m.stop);
+  await m.call("calendar", { name: "Work", link: "https://cal.example/secret-part.ics", group: "person:a", titles: false });
+  const { plans } = await m.act("plans", { notes: true });
+  assert.deepEqual(plans.map((p) => p.title), ["Busy"]);
+  assert.deepEqual((await m.act("plans", { search: "secret" })).plans, []);
+  // Asking whether it's there doesn't tell either: it's just added.
+  assert.equal((await m.act("add", { plans: [{ title: "Secret title", for: "Sam", start: `${today()}T10:00` }] })).already_there, undefined);
+  await m.act("remove", { ids: [plans[0].id] });
+  await m.act("change", { plans: [{ id: plans[0].id, title: "x" }] });
+  assert.doesNotMatch(m.answers.join().replaceAll('"title":"Secret title","start"', ""), /Secret|secret-part|cal\.example/);
+});
+
+test("module.json lists the actions there are", async (t) => {
+  const { actions, version } = JSON.parse(readFileSync(new URL("./module.json", import.meta.url), "utf8")), m = await open();
+  t.after(m.stop);
+  const server = await start(m.rails);
+  t.after(() => server.stop());
+  assert.deepEqual(actions.map((a) => a.id), Object.keys(server.actions));
+  assert.ok(actions.every((a) => a.description.length <= 1000 && a.title.length <= 60));
+  assert.match(version, /^\d+\.\d+\.\d+$/);
 });
 
 test("the library's licence is with it", () => {
