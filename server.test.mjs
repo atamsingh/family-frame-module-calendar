@@ -251,6 +251,44 @@ test("adds a calendar, shows it, and never says its link", async (t) => {
   assert.deepEqual([again.kept.size, again.secrets.size, (await again.call(week())).plans.length], [0, 0, 0]);
 });
 
+test("a phone or screen with a link uses plans, and sets nothing up", async (t) => {
+  serve("cal.example/secret-part.ics", onDay(row("Dentist", 0, "15:00", "16:00", "LOCATION:Somewhere"), 0));
+  const m = await open();
+  t.after(m.stop);
+  const { id: group } = await m.call("group", { name: "School", color: "#1f6fb2" });
+  const { id } = await m.call("calendar", { name: "Work", link: "https://cal.example/secret-part.ics", group: "person:a" });
+  const { id: hours } = await m.call("calendar", { kind: "hours", name: "Office", days: [1], from: "09:00", to: "17:00", group });
+  const before = JSON.stringify([[...m.kept], [...m.secrets]]);
+  m.answers.length = 0;
+  const setup = [
+    ["setup"], ["calendar", { name: "x", link: "https://cal.example/secret-part.ics", group: "everyone" }], ["calendar", { id, name: "x", group: "everyone" }], ["calendar", { id: hours, name: "x", days: [2], from: "09:00", to: "17:00", group }],
+    ["remove", { id }], ["remove", { id: hours }], ["group", { name: "x", color: "#1f6fb2" }], ["group", { id: group, name: "x", color: "#1f6fb2" }], ["remove-group", { id: group }],
+  ];
+  for (const from of ["phone", "screen"]) {
+    const linked = (path, body) => m.call(path, body, { "x-frame-link": from });
+    for (const [path, body] of setup) assert.deepEqual(await linked(path, body), { status: 403, error: "Only someone who signs in can change that." }, `${from}: ${path}`);
+    assert.equal(JSON.stringify([[...m.kept], [...m.secrets]]), before);
+
+    const { plans, calendars } = await linked(week());
+    assert.ok(plans.some((p) => p.title === "Dentist"));
+    assert.deepEqual(calendars.map((c) => c.name), ["Work", "Office"]);
+    assert.equal((await linked(`plan?cal=${id}&id=${plans.find((p) => p.title === "Dentist").id}`)).place, "Somewhere");
+    assert.equal((await linked("for"))[1].name, "School");
+    assert.equal((await linked("groups?q=sch"))[0].label, "School");
+    assert.equal((await linked("refresh", {})).ok, true);
+    const { plan } = await linked("add-plan", { title: "Cake", group: "everyone", start: today(1) });
+    assert.equal((await linked("change-plan", { id: plan.id, title: "Pie" })).plan.title, "Pie");
+    assert.equal((await linked("remove-plan", { id: plan.id })).status, 200);
+  }
+  assert.doesNotMatch(m.answers.join(), /secret-part|cal\.example/);
+  // Without it, or when the family switched it on, which looks the same from here. The link is there already, so that one gets a hint.
+  for (const [path, body] of setup) {
+    const said = await m.call(path, body && { ...body, ...(body.name && { name: `${body.name} ${path} ${body.id ?? "new"}`.slice(0, 30) }) });
+    if (body?.link) assert.match(said.error, /here already, as Work/);
+    else assert.equal(said.status, 200, `${path}: ${said.error}`);
+  }
+});
+
 test("says what's wrong with a link, and keeps nothing", async (t) => {
   const m = await open();
   t.after(m.stop);

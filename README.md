@@ -29,7 +29,7 @@ On the full page, choose a day and press **Add a plan**. It can be for someone i
 
 ### With Claude or another assistant
 
-Connect one in your frame's Settings, under Assistants. Then just ask, or give it a photo of a schedule: "Put these games in Maya's
+Connect one in your frame's Settings, under AI and keys. Then just ask, or give it a photo of a schedule: "Put these games in Maya's
 calendar."
 
 | It can | |
@@ -43,7 +43,7 @@ calendar."
 Everything is on one screen, for all the tiles together. To open it again later:
 
 - In Settings, press Modules, then Calendar, then **Set up Calendar**.
-- In Arrange the wall, press any Calendar tile, then **Set up Calendar**.
+- While arranging the wall, press any Calendar tile, then **Set up Calendar**.
 - On the full page, press the button at the top right.
 
 What's on it:
@@ -123,6 +123,8 @@ Each one on the wall has its own.
 
 - Only `https` links work, and only to addresses on the internet. A calendar on your own network can't be added.
 - Anyone who's signed in to your frame can add, change and remove calendars and plans here, but can't see a link.
+- A phone or screen that came in with a link from you can do that with plans, but it can't set up calendars, unless you switch on **Modules can be set
+  up here** for it in Settings.
 - A calendar can be 10 MB. A plan that repeats without end is cut off, and one calendar that fails never holds up the others.
 
 It also shows what other modules share as `calendar.entry`, under Everyone.

@@ -278,10 +278,13 @@ const tint = (p) => (p.groups.length < 2 ? p.groups[0].color : `linear-gradient(
 const dots = (groups) => h("span", { class: "dots", "aria-hidden": "true" }, groups.map((g) => h("i", { style: { "--c": g.color } })));
 const who = (frame, g) => frame.face({ name: g.name, color: g.color }) ?? h("i", { class: "spot", style: { "--c": g.color } });
 
+/** Whether calendars can be set up from this screen. A phone or screen with a link can't, unless the family lets it. */
+const maySetUp = (frame) => frame.maySetUp !== false; // an older frame doesn't say
+
 /** Where a plan lives. On the full page also where it can be changed. */
-function sourceOf(p, page) {
+function sourceOf(p, page, may) {
   const list = [...new Set(p.cals.filter((c) => !c.change).map((c) => c.name))], hours = p.cals.every((c) => c.hours);
-  const linked = !list.length ? "" : hours && page ? "From your regular hours. Change them in the setup." : `From ${list.length > 1 ? "the calendars" : "the calendar"} ${list.join(", ")}.${page ? " It can only be changed there." : ""}`;
+  const linked = !list.length ? "" : hours && page ? `From your regular hours.${may ? " Change them in the setup." : ""}` : `From ${list.length > 1 ? "the calendars" : "the calendar"} ${list.join(", ")}.${page ? " It can only be changed there." : ""}`;
   return [names(p.groups) + ".", p.cals.some((c) => c.change) && "Kept on this frame.", linked].filter(Boolean).join(" ");
 }
 /** "Every week on Tue and Thu, until June 30". */
@@ -296,7 +299,7 @@ export function repeatText({ repeat, weekdays, until, start }, today) {
 function detailsOf(frame, words, data, p, { heading = true, page = false, loaded } = {}) {
   const more = h("div", { class: "more" });
   const box = h("div", { class: "details" }, heading && h("h3", null, titleOf(p)), h("p", { class: "when" }, words.full(p, data.today)), more,
-    h("p", { class: "whose" }, dots(p.groups), h("span", null, sourceOf(p, page))));
+    h("p", { class: "whose" }, dots(p.groups), h("span", null, sourceOf(p, page, maySetUp(frame)))));
   if (p.more) {
     more.append(h("p", { class: "dim" }, "…"));
     frame.call(`plan?cal=${encodeURIComponent(p.cal)}&id=${encodeURIComponent(p.id)}`).then(
@@ -307,9 +310,9 @@ function detailsOf(frame, words, data, p, { heading = true, page = false, loaded
 }
 
 /** What to say when there's nothing to draw, or null. */
-function emptyWords(data, problem, shown) {
+function emptyWords(data, problem, shown, may) {
   if (!data) return problem ? ["Can't load your calendars", "Trying again soon…"] : [];
-  if (!data.any) return ["No calendars yet", "Tap to add one"];
+  if (!data.any) return may ? ["No calendars yet", "Tap to add one"] : ["Not set up yet", "Someone who signs in can add calendars"];
   if (data.loading && !data.plans.length) return ["Reading your calendars…"];
   if (!shown) return ["No calendars here", "Choose others in this tile's settings"];
   return null;
@@ -529,6 +532,8 @@ const bare = (day, say, act, larger = 1) => h("div", { class: `bare${say.length 
 /** Makes what `bare` drew as large as someone wants it. Only words that get a good deal larger are worth the date. */
 function fitBare(root, letters) {
   const box = root.querySelector(".bare > button"), leaf = box?.querySelector(".leaf"), say = box?.querySelector(".say");
+  // In the smallest tiles on a phone there's only room for the first line.
+  if (say?.children[1] && say.offsetHeight > box.clientHeight) say.children[1].remove();
   if (!box || letters.scale === 1) return;
   const size = say ? parseFloat(getComputedStyle(say).fontSize) : 0, high = leaf.offsetHeight, em = parseFloat(getComputedStyle(box).fontSize);
   const set = (n, date) => { say?.style.setProperty("font-size", `${size * n}px`); leaf.style.setProperty("--h", `${high * date}px`); leaf.style.display = date ? "" : "none"; };
@@ -636,8 +641,8 @@ function mountCompact(el, frame) {
   function draw(data, problem) {
     if (telling) return; // it's for a few seconds, and then everything is drawn again
     const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [];
-    const say = emptyWords(data, problem, groups.length), room = roomIn(root, frame), letters = lettersIn(frame, room);
-    if (say) { root.className = "compact"; root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
+    const say = emptyWords(data, problem, groups.length, maySetUp(frame)), room = roomIn(root, frame), letters = lettersIn(frame, room);
+    if (say) { root.className = "compact"; root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any && maySetUp(frame) ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
     const fit = fitCompact(room.wide, room.tall, groups.length, letters), press = (h) => letters.press(h, fit.z), roomy = (h) => letters.roomy(h, fit.z), wide = room.wide / fit.z, now = feed.now(), page = (day) => frame.openFull({ day: dayText(day) });
     const of = (g) => data.plans.filter((p) => p.busy && p.groups[0].id === g.id), nowSays = (g) => status(g, of(g), now, (data.today + 1) * DAY);
     const label = (g, name, text, brief = text) => [who(frame, g), h("div", null, h("b", null, name), h("small", { class: text.startsWith("Busy") ? "on" : "" }, brief))];
@@ -1050,8 +1055,8 @@ function mountStandard(el, frame) {
   }
 
   function draw(data, problem) {
-    const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length), room = roomIn(root, frame), letters = lettersIn(frame, room);
-    if (say) { root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
+    const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length, maySetUp(frame)), room = roomIn(root, frame), letters = lettersIn(frame, room);
+    if (say) { root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any && maySetUp(frame) ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
     if (details) {
       // What doesn't fit scrolls, so this only has to be wide enough.
       const usual = between(1, Math.min(room.wide / 24, room.tall / 13), 1.7), larger = letters.times(usual, (n) => (room.wide / (usual * n) >= 13 ? 0 : -1)), z = usual * larger, day = Math.max(data.today, dayOf(details.from));
@@ -1534,14 +1539,15 @@ function mountPage(el, frame) {
   function draw(data, problem) {
     const form = !!(at.writing && writing);
     title.replaceChildren(!form ? "Calendar" : writing.id ? "Change this plan" : "Add a plan");
-    plus.hidden = again.hidden = gear.hidden = form;
+    plus.hidden = again.hidden = form;
+    gear.hidden = form || !maySetUp(frame);
     // What someone is typing in stays as it is, whatever happens to the wall.
     if (form) return void (body.querySelector("form") || drawForm());
-    const say = emptyWords(data, problem, data?.groups.length);
+    const say = emptyWords(data, problem, data?.groups.length, maySetUp(frame));
     if (say) {
       body.className = "";
-      const none = data && !data.any;
-      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, "Add the private link of a calendar, from Google, Apple, Outlook or another one. Or start with a plan of your own: press Add a plan."), h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
+      const none = data && !data.any, may = maySetUp(frame);
+      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add the private link of a calendar, from Google, Apple, Outlook or another one." : "Someone who signs in can add your calendars."} Or start with a plan of your own: press Add a plan.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
     }
     // A day in another month than the answer we have: its plans are on their way.
     const plans = choose(data.plans, seen), scroll = body.querySelector(".rows")?.scrollTop ?? 0, low = body.querySelector(".foot")?.scrollTop ?? 0;

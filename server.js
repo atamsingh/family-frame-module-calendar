@@ -1230,11 +1230,14 @@ export default async function start(rails) {
   }
 
   const changes = { ...forPlans, calendar: saveCalendar, remove, group: saveGroup, "remove-group": removeGroup, refresh: readAll };
+  /** What a phone or screen that came in with a link can't do, unless the family switched that on. Plans aren't among them. */
+  const settingUp = new Set(["setup", "calendar", "remove", "group", "remove-group"]);
 
   return {
     actions,
     async fetch(request) {
       const { pathname, searchParams } = new URL(request.url), path = pathname.slice(1);
+      if (settingUp.has(path) && request.headers.get("x-frame-link")) return wrong("Only someone who signs in can change that.", 403);
       if (request.method === "GET") {
         if (path === "plans") return answerPlans(request, searchParams);
         if (path === "plan") return details(searchParams);

@@ -262,6 +262,23 @@ test("everything that leads to setting up asks the frame for it", async (t) => {
   }
 });
 
+test("where nobody may set up, nothing leads there, and it says who can", async (t) => {
+  for (const [view, text] of [["compact", "Someone who signs in can add calendars"], ["standard", "Someone who signs in can add calendars"]]) {
+    const { press, did, el } = await show(t, view, undefined, { maySetUp: false });
+    assert.match(el.textContent, /Not set up yet/);
+    press(text);
+    assert.deepEqual(did, ["full"], view); // plans can still be added there
+  }
+  const empty = await show(t, "page", undefined, { maySetUp: false });
+  assert.match(empty.el.textContent, /Someone who signs in can add your calendars\. Or start with a plan of your own/);
+  assert.equal(empty.button("Add a calendar"), undefined);
+  assert.ok(empty.button("Add a plan"));
+  for (const [maySetUp, hidden] of [[false, true], [true, false], [undefined, false]]) {
+    const { button } = await show(t, "page", { calendars: [link] }, { maySetUp });
+    assert.deepEqual([button("Set up calendars").hidden, button("Read the calendars again").hidden], [hidden, false], String(maySetUp));
+  }
+});
+
 test("tiles draw at every size and in every look, and a private plan stays Busy", async (t) => {
   t.after(() => { tile = [12, 8]; });
   const today = Math.floor(Date.now() / 86_400_000), on = (n) => new Date((today + n) * 86_400_000).toISOString().slice(0, 10);
