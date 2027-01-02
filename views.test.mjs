@@ -241,7 +241,7 @@ async function show(t, view, known = { calendars: [] }, more = {}) {
 
 test("setting up opens to the list, without a title or a way back of its own", async (t) => {
   const { el, titles, button, did, press } = await show(t, "setup", { calendars: [link] });
-  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.deepEqual(titles(), ["Google", "Other calendars", "Regular hours", "Groups"]);
   assert.match(el.textContent, /Sam's workFor Sam\. 12 events/);
   assert.equal(button("Back"), undefined);
   press("Done");
@@ -308,7 +308,7 @@ test("a refresh changes the list, and never a form", async (t) => {
   assert.equal(el.querySelector("#name"), field, "it's still the same field");
   assert.equal(el.querySelector("#link").value, "https://calendar.example/sam.ics");
   press("Cancel");
-  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.deepEqual(titles(), ["Google", "Other calendars", "Regular hours", "Groups"]);
 });
 
 test("a refresh waits for a finger to let go of the list", async (t) => {
@@ -337,7 +337,7 @@ test("what's half typed is there when it's opened again, but not the link", asyn
   assert.match(el.textContent, /Paste the calendar's link\./);
   assert.equal(sent.length, 0);
   press("Cancel");
-  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.deepEqual(titles(), ["Google", "Other calendars", "Regular hours", "Groups"]);
 });
 
 test("a group made from inside a form comes back to it", async (t) => {
@@ -392,7 +392,7 @@ test("a calendar saved after someone left doesn't leave its form behind", async 
   first.away();
   await done();
   const { el, titles } = await show(t, "setup", known);
-  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.deepEqual(titles(), ["Google", "Other calendars", "Regular hours", "Groups"]);
   assert.match(el.textContent, /Sam's work/);
 });
 
@@ -404,7 +404,7 @@ test("coming back while it's still saving shows that, and then the list", async 
   assert.match(el.textContent, /Reading the calendar/);
   assert.doesNotMatch(el.textContent, /Paste the link again/);
   await done();
-  assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
+  assert.deepEqual(titles(), ["Google", "Other calendars", "Regular hours", "Groups"]);
   assert.match(el.textContent, /Work: 12 events found\./);
 });
 

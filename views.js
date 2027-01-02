@@ -29,6 +29,7 @@ function h(tag, props, ...children) {
 }
 const ICONS = {
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", on: "M5 12.5l4.5 4.5L19 7.5", close: "M6 6l12 12M18 6L6 18", add: "M12 5v14M5 12h14", down: "M6 9.5l6 6 6-6",
+  out: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5", file: "M12 15.5V4.5M7.5 9L12 4.5 16.5 9M5 15v4.5h14V15",
   setup: "M4 7h9M19 7h1M4 17h1M11 17h9M18.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M10.5 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
   refresh: "M20 11.5a8 8 0 1 0-2 6M20 5v6.5h-6.5", late: "M12 7.5V12l3 2M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0",
 };
@@ -99,7 +100,7 @@ const names = (list) => list.map((g) => g.name).join(", ");
 export function understand(said) {
   const groups = new Map(said.groups.map((g) => [g.id, g])), calendars = new Map(said.calendars.map((c) => [c.id, c]));
   // Plans kept on the frame each have a group of their own. The others have their calendar's.
-  const plans = said.plans.map((p) => { const cal = calendars.get(p.cal), c = p.group ? { ...cal, group: p.group } : cal; return { ...p, from: toMin(p.start), to: toMin(p.end), cals: [c], groups: [groups.get(c.group)], parts: [{ id: p.id, cal: p.cal, group: groups.get(c.group), change: !!c.change, repeats: !!p.repeats }], hours: !!c.hours, busy: !p.allDay && !p.free && !!c.counts && p.end > p.start, key: `${p.id}` }; });
+  const plans = said.plans.map((p) => { const cal = calendars.get(p.cal), c = p.group ? { ...cal, group: p.group } : cal; return { ...p, from: toMin(p.start), to: toMin(p.end), cals: [c], groups: [groups.get(c.group)], parts: [{ id: p.id, cal: p.cal, group: groups.get(c.group), change: !!c.change && !p.fixed, google: !!c.google, repeats: !!p.repeats }], hours: !!c.hours, busy: !p.allDay && !p.free && !!c.counts && p.end > p.start, key: `${p.id}` }; });
   return { ...said, today: Date.parse(said.today) / 86_400_000, plans };
 }
 /** Plans of the calendars someone wants to see, with the same ones together. */
@@ -216,6 +217,9 @@ function steady(el, draw) {
   };
 }
 
+/** When the server half last heard from this screen, whichever tile it was. */
+let heardAt = 0;
+
 /**
  * Loads the days a view shows, again when something changed or a new day began, and draws. `range(today)` gives the days
  * as `[from, to]`. `today` is a guess until the server half has said it.
@@ -240,6 +244,7 @@ function live(el, frame, { range, busy = false, draw }) {
     try {
       const said = await frame.call(`plans?from=${dayText(from)}&to=${dayText(to)}${busy ? "&busy=1" : ""}${before ? `&have=${before.stamp}` : ""}`);
       if (gone || mine !== turn) return;
+      heardAt = Date.now();
       const news = !said.same || problem || data !== before;
       problem = null;
       if (!said.same) {
@@ -261,6 +266,8 @@ function live(el, frame, { range, busy = false, draw }) {
   frame.onRefresh(() => { if (!gone) void load(); });
   const timer = setInterval(() => {
     if (!data || document.hidden) return;
+    // What's new in Google is only asked often while a screen is on, so say that this one is. All tiles together do that.
+    if (!frame.example && data.calendars.some((c) => c.google) && Date.now() - heardAt > 240_000) { heardAt = Date.now(); frame.call("here").catch(() => {}); }
     if (!frame.example && dayOf(nowIn(data.timezone)) !== data.today) void load();
     else if (el.checkVisibility?.({ visibilityProperty: true }) ?? true) redraw();
   }, 30_000);
@@ -283,13 +290,14 @@ const maySetUp = (frame) => frame.maySetUp !== false; // an older frame doesn't 
 
 /** Where a plan lives. On the full page also where it can be changed. */
 function sourceOf(p, page, may) {
-  const list = [...new Set(p.cals.filter((c) => !c.change).map((c) => c.name))], hours = p.cals.every((c) => c.hours);
+  const named = (fits) => [...new Set(p.cals.filter((c, i) => fits(c, p.parts[i].change)).map((c) => c.name))], list = named((c, may) => !may && !(c.change && !c.google)), google = named((c, may) => may && c.google), hours = p.cals.every((c) => c.hours);
   const linked = !list.length ? "" : hours && page ? `From your regular hours.${may ? " Change them in the setup." : ""}` : `From ${list.length > 1 ? "the calendars" : "the calendar"} ${list.join(", ")}.${page ? " It can only be changed there." : ""}`;
-  return [names(p.groups) + ".", p.cals.some((c) => c.change) && "Kept on this frame.", linked].filter(Boolean).join(" ");
+  return [names(p.groups) + ".", p.cals.some((c) => c.change && !c.google) && "Kept on this frame.", google.length > 0 && `Saved in Google, in the calendar${google.length > 1 ? "s" : ""} ${google.join(", ")}.`, linked].filter(Boolean).join(" ");
 }
 /** "Every week on Tue and Thu, until June 30". */
 export function repeatText({ repeat, weekdays, until, start }, today) {
   if (!repeat) return "";
+  if (repeat === "other") return "It repeats.";
   const day = Date.parse(start.slice(0, 10)) / 86_400_000, days = (weekdays ?? []).map((d) => (d + 6) % 7).sort().map((d) => dated(4 + d, { weekday: weekdays.length > 1 ? "short" : "long" })); // day 4 was a Monday
   const on = days.length === 7 ? "" : days.length ? ` on ${days.slice(0, -1).join(", ")}${days.length > 1 ? " and " : ""}${days.at(-1)}` : repeat === "monthly" ? ` on day ${dated(day, { day: "numeric" })}` : repeat === "yearly" ? ` on ${dated(day, { month: "long", day: "numeric" })}` : "";
   return `${{ daily: "Every day", weekly: days.length === 7 ? "Every day" : "Every week", "every 2 weeks": "Every 2 weeks", monthly: "Every month", yearly: "Every year" }[repeat]}${on}${until ? `, until ${dated(Date.parse(until) / 86_400_000, { month: "long", day: "numeric", ...(Math.abs(Date.parse(until) / 86_400_000 - today) > 300 ? { year: "numeric" } : {}) })}` : ""}`;
@@ -1231,7 +1239,7 @@ function mountPage(el, frame) {
   place.left = Infinity;
   const at = place;
   if (Date.now() - quiet.at > QUIET) showAll();
-  let each = false, foot = null, turning = false, gone = false, calmer = null, groups = null;
+  let each = false, foot = null, turning = false, gone = false, calmer = null, groups = null, asking = null;
 
   const body = h("div", { class: "body" });
   const again = h("button", { class: "btn round", "aria-label": "Read the calendars again", title: "Read the calendars again", onclick: refresh }, icon("refresh"));
@@ -1249,7 +1257,7 @@ function mountPage(el, frame) {
   function go(where) {
     Object.assign(at, where);
     if (where.mode) { foot = null; at.scroll = null; }
-    at.sure = at.trouble = null;
+    at.sure = at.which = at.trouble = null;
     feed.move();
   }
   async function refresh() {
@@ -1264,8 +1272,30 @@ function mountPage(el, frame) {
 
   // ---- Adding and changing a plan ------------------------------------------------------------------------------------------
 
-  /** Opens the form: for a new plan on the day that's chosen, or for one that's there. What was half written comes back. */
-  function write(plan = null, cal = null) {
+  /** Who a plan can be for, and in which calendars in Google it can be saved then. Asked each time the form opens. */
+  function askGroups() {
+    return (asking ??= frame.call("for").then((all) => {
+      const first = !groups, w = writing;
+      groups = all;
+      if (gone || !w || !at.writing) return;
+      if (all.length === 1) w.group ??= all[0].id;
+      if (first || !w.id) drawForm();
+    }).finally(() => { asking = null; }));
+  }
+  /** Where a new plan can be saved besides this frame, and where it goes: the first of those, unless someone chose. */
+  const places = (w) => groups?.find((g) => g.id === w.group)?.saves ?? [];
+  const goesTo = (w) => (w.id ? w.google : w.where === "frame" ? null : (places(w).find((s) => s.cal === w.where) ?? places(w)[0] ?? null));
+  /** The fields of the form for a plan that's there. */
+  function fieldsFor(plan) {
+    const [fromDay, from] = plan.start.split("T"), [toDay, to] = plan.end.split("T");
+    return { title: plan.title, whole: !from, fromDay, from: from ?? "09:00", toDay, to: to ?? "10:00", repeat: plan.repeat ?? "never", weekdays: plan.weekdays ?? [], until: plan.until ?? "", place: plan.place ?? "", notes: plan.notes ?? "" };
+  }
+
+  /**
+   * Opens the form: for a new plan on the day that's chosen, or for one that's there, maybe for `only` one of its days. `google` is the
+   * calendar it's in there. What was half written comes back.
+   */
+  function write(plan = null, cal = null, { only = false, google = null } = {}) {
     if (frame.example) return;
     if (!writing || writing.id !== plan?.id || Date.now() - writing.at > DRAFT || !writing.touched) {
       const day = plan ? null : dayText(dayNow(feed.data?.today ?? 0)), only = quiet.groups.size === 1 ? [...quiet.groups][0] : null;
@@ -1275,12 +1305,14 @@ function mountPage(el, frame) {
       writing = {
         at: Date.now(), touched: false, id: plan?.id, cal, near: plan?.day ?? null, title: plan?.title ?? "", group: plan?.group ?? only, whole: !!plan && !from,
         fromDay, from: from ?? clock(hour), toDay, to: to ?? clock(hour + 1), repeat: plan?.repeat ?? "never", weekdays: plan?.weekdays ?? [], until: plan?.until ?? "", place: plan?.place ?? "", notes: plan?.notes ?? "",
+        only, google, rev: plan?.rev, own: !!plan?.own, notesStay: !!plan?.notesStay, guests: !!plan?.guests, where: null, once: plan ? null : `${Date.now()}${Math.random()}`,
       };
       writing.was = asked(writing);
     }
     at.writing = true;
     body.replaceChildren();
     feed.redraw();
+    askGroups().catch(() => {});
     if (!plan && matchMedia("(pointer: fine)").matches) body.querySelector("#title")?.focus();
   }
   /** Back to the plans. What's written is kept for a while, except after Cancel. */
@@ -1297,29 +1329,46 @@ function mountPage(el, frame) {
   });
   const WHEN = ["start", "end", "repeat", "weekdays", "until"];
   async function save() {
+    if (!writing.id && !groups) await askGroups().catch(() => {}); // or it could go somewhere else than it says
+    if (!writing) return;
     const w = writing, now = asked(w), bad = (text) => complain(w, text);
     if (saving) return;
     if (!now.title) return bad("Give it a title.");
     if (!now.group) return bad("Choose who or what it's for.");
     if (!w.fromDay || !w.toDay || (!w.whole && (!w.from || !w.to))) return bad("Fill in when it starts and ends.");
+    if (!w.id && !groups) return bad("Your frame can't be reached. Try again in a bit.");
     let ask = now;
+    if (!w.id && goesTo(w)) Object.assign(ask, { once: w.once, cal: goesTo(w).cal });
     if (w.id) {
       // Only what's different, so that two people who change other things about it don't undo each other. When it is goes together.
       const other = (f) => String(now[f]) !== String(w.was[f]), when = WHEN.some(other);
-      ask = Object.fromEntries(Object.entries(now).filter(([f]) => (WHEN.includes(f) ? when : other(f))));
+      const not = w.only ? ["repeat", "weekdays", "until"] : w.own ? WHEN : [];
+      ask = Object.fromEntries(Object.entries(now).filter(([f]) => (WHEN.includes(f) ? when && !not.includes(f) : other(f))));
       if (!Object.keys(ask).length) return leave(true);
-      Object.assign(ask, { id: w.id, near: w.near });
+      Object.assign(ask, { id: w.id, near: w.near, ...(w.only ? { only: true } : {}), ...(w.rev ? { rev: w.rev } : {}) });
     }
     saving = true;
     drawForm();
     let said, trouble = null;
-    try { said = await frame.call(w.id ? "change-plan" : "add-plan", { ...ask, cal: w.cal ?? undefined }); } catch (e) { trouble = e.message || "It couldn't be saved. Try again."; }
+    try { said = await frame.call(w.id ? "change-plan" : "add-plan", { cal: w.cal ?? undefined, ...ask }); } catch (e) { trouble = e.message || "It couldn't be saved. Try again."; }
     saving = false;
     // Whoever pressed Cancel meanwhile has moved on. And this page may be gone: then another one may be here.
     const mine = writing === w;
+    if (mine && said?.conflict) trouble = meanwhile(w, said.conflict);
     if (mine && trouble === null) writing = null;
     if (mine && trouble !== null) complain(w, trouble);
     if (mine && trouble === null) (gone ? pageNow : { saved })?.saved(said.plan); else (gone ? pageNow : { redraw: () => { if (at.writing) drawForm(); } })?.redraw();
+  }
+  /**
+   * Someone else changed the same thing in Google. What they did goes in the form, except where someone typed here, and it's said what's
+   * there now: saving again is then a choice.
+   */
+  function meanwhile(w, plan) {
+    const now = asked(w), theirs = fieldsFor(plan), other = (f) => String(now[f]) !== String(w.was[f]), when = WHEN.some(other);
+    const { title: title0, place: place0, notes: notes0, ...times } = theirs, end = toMin(plan.end) + (theirs.whole ? DAY : 0);
+    Object.assign(w, other("title") ? {} : { title: title0 }, other("place") ? {} : { place: place0 }, other("notes") ? {} : { notes: notes0 }, when ? {} : times, { rev: plan.rev, own: !!plan.own, notesStay: !!plan.notesStay, patience: 120_000 });
+    w.was = asked({ ...w, ...theirs });
+    return `Someone changed this event in Google while you had it open. There it's now “${plan.title}”, ${words.full({ from: toMin(plan.start), to: end, allDay: theirs.whole }, feed.data?.today ?? 0)}. Save again to use yours, or Cancel to keep theirs.`;
   }
   /** Shows the day of a plan that was just saved, with the plan open, also when a filter would have hidden it. */
   function saved(plan) {
@@ -1338,12 +1387,12 @@ function mountPage(el, frame) {
     if (!line) return;
     line.replaceChildren(text);
     clearTimeout(calmer);
-    calmer = setTimeout(() => { if (w.bad === text) complain(w, ""); }, 12_000);
+    calmer = setTimeout(() => { if (w.bad === text) complain(w, ""); }, w.patience ?? 12_000);
   }
 
   function drawForm() {
     const w = writing, active = body.getRootNode().activeElement, before = active?.id || w.focus, key = active?.dataset?.key, scroll = [".form", ".fields"].map((c) => body.querySelector(c)?.scrollTop ?? 0);
-    if (w.bad && w.badAt && Date.now() - w.badAt > 12_000) w.bad = "";
+    if (w.bad && w.badAt && Date.now() - w.badAt > (w.patience ?? 12_000)) w.bad = "";
     const keep = (more) => { Object.assign(w, more, { at: Date.now(), touched: true }); if (w.bad) complain(w, ""); };
     const change = (more) => { keep(more); drawForm(); };
     const dayOfText = (text) => { const t = Date.parse(text); return Number.isNaN(t) ? null : t / 86_400_000; };
@@ -1368,6 +1417,12 @@ function mountPage(el, frame) {
     const field = (id, label, what) => h("div", { class: "field" }, h("label", { for: id }, label), what);
     const line = (id, label, longest, more) => field(id, label, h("input", { id, type: "text", maxlength: longest, autocomplete: "off", value: w[id], oninput: (e) => keep({ [id]: e.target.value }), ...more }));
     const pills = (list) => h("div", { class: "pick" }, list);
+    const google = goesTo(w), all = groups ?? feed.data?.groups ?? [], places0 = w.id ? [] : places(w), series = !!w.id && w.was.repeat !== "never" && !w.only;
+    /** Where it's saved: a choice for a new one, when there's anything to choose. */
+    const where = places0.length > 0 && h("fieldset", { class: "field" }, h("legend", null, "Where should it be saved?"), pills([
+      ...places0.map((s) => h("button", { class: "pill", type: "button", key: `in${s.cal}`, "aria-pressed": String(google?.cal === s.cal), onclick: () => change({ where: s.cal }) }, h("span", null, `Google: ${s.name}`))),
+      h("button", { class: "pill", type: "button", key: "inframe", "aria-pressed": String(!google), onclick: () => change({ where: "frame" }) }, h("span", null, "Only on this frame"))]));
+    const ends = google ? `It's saved in Google, in the calendar ${google.name}.${w.guests ? " Google doesn't tell its guests about a change from here." : ""}` : w.id ? "It's kept on this frame." : "It's kept on this frame, and doesn't go to anyone's Google or Apple calendar.";
 
     const often = h("div", { class: "stack", style: { gap: ".8em" } });
     /** What depends on how often it repeats, and on the day it starts. */
@@ -1379,7 +1434,7 @@ function mountPage(el, frame) {
       if (weekly && !w.weekdays.length && day !== null) w.weekdays = [weekday(day)];
       often.replaceChildren(...(w.repeat === "never" ? [] : [
         weekly && h("fieldset", { class: "field" }, h("legend", null, "On"), pills(DAYS.map((n) => h("button", { class: "pill", type: "button", key: `day${n}`, "aria-label": dated(4 + ((n + 6) % 7), { weekday: "long" }), "aria-pressed": String(w.weekdays.includes(n)), onclick: () => flip(n) }, dated(4 + ((n + 6) % 7), { weekday: "short" }))))),
-        w.repeat === "monthly" && date > 28 && h("p", { class: "dim" }, "In a shorter month, it's on the last day."), w.repeat === "yearly" && leap && h("p", { class: "dim" }, "In other years, it's on February 28."),
+        w.repeat === "monthly" && date > 28 && h("p", { class: "dim" }, google ? `Google leaves out months without a day ${date}.` : "In a shorter month, it's on the last day."), w.repeat === "yearly" && leap && h("p", { class: "dim" }, google ? "Google has it only in years with a February 29." : "In other years, it's on February 28."),
         field("until", "Until (optional)", input("until", "date", null, w.until, (until) => keep({ until }))),
       ].filter(Boolean)));
       if (focused) [...often.querySelectorAll("[data-key]")].find((e) => e.dataset.key === focused)?.focus({ preventScroll: true });
@@ -1387,14 +1442,14 @@ function mountPage(el, frame) {
     again();
 
     const form = h("form", { class: "body form", onsubmit: (e) => e.preventDefault() }, h("div", { class: "fields" },
-      h("div", { class: "what" }, w.id && w.was.repeat !== "never" && h("p", null, "This event repeats, so all of its days change."), line("title", "What is it?", 120, { enterkeyhint: "done" }),
-        h("fieldset", { class: "field" }, h("legend", null, "Who or what is it for?"), pills((groups ?? feed.data?.groups ?? []).map((g) => h("button", { class: "pill", type: "button", key: g.id, "aria-pressed": String(w.group === g.id), onclick: () => change({ group: g.id }) }, h("i", { class: "spot", style: { "--c": g.color } }), h("span", null, g.name)))))),
-      h("div", { class: "when" }, h("label", { class: "check" }, h("input", { id: "whole", type: "checkbox", checked: w.whole, onchange: (e) => change({ whole: e.target.checked, ...(e.target.checked || minOf(w.toDay, w.to) >= minOf(w.fromDay, w.from) ? {} : { toDay: w.fromDay }) }) }), h("b", null, "All day")),
+      h("div", { class: "what" }, w.only ? h("p", null, "Only this day changes.") : (series || w.own) && h("p", null, "This event repeats, so all of its days change."), line("title", "What is it?", 120, { enterkeyhint: "done" }),
+        w.google ? h("p", { class: "dim" }, `For ${all.find((g) => g.id === w.group)?.name ?? "Everyone"}, in the Google calendar ${w.google.name}.`) : h("fieldset", { class: "field" }, h("legend", null, "Who or what is it for?"), pills(all.map((g) => h("button", { class: "pill", type: "button", key: g.id, "aria-pressed": String(w.group === g.id), onclick: () => change({ group: g.id }) }, h("i", { class: "spot", style: { "--c": g.color } }), h("span", null, g.name))))), where),
+      w.own ? h("div", { class: "when" }, h("p", null, "It repeats in a way that this frame doesn't know. So when it is stays as it is, and can only be changed in Google.")) : h("div", { class: "when" }, h("label", { class: "check" }, h("input", { id: "whole", type: "checkbox", checked: w.whole, onchange: (e) => change({ whole: e.target.checked, ...(e.target.checked || minOf(w.toDay, w.to) >= minOf(w.fromDay, w.from) ? {} : { toDay: w.fromDay }) }) }), h("b", null, "All day")),
         field("from-day", w.whole ? "First day" : "Starts", h("div", { class: "times" }, input("from-day", "date", null, w.fromDay, (fromDay) => starts({ fromDay })), !w.whole && input("from-time", "time", "Starts at", w.from, (from) => starts({ from })))),
         field("to-day", w.whole ? "Last day" : "Ends", h("div", { class: "times" }, input("to-day", "date", null, w.toDay, (toDay) => keep({ toDay })), !w.whole && input("to-time", "time", "Ends at", w.to, (to) => keep({ to })))),
-        field("repeat", "Repeats", h("div", { class: "choose" }, h("select", { id: "repeat", onchange: (e) => change({ repeat: e.target.value }) }, REPEATS.map(([value, label]) => h("option", { value, selected: w.repeat === value }, label))), icon("down"))), often),
-      h("div", { class: "rest" }, line("place", "Place (optional)", 200), field("notes", "Notes (optional)", h("textarea", { id: "notes", rows: "3", maxlength: "1000", oninput: (e) => keep({ notes: e.target.value }) }, w.notes)))),
-    h("div", { class: "end" }, h("p", { class: "bad", id: "bad", role: "alert" }, w.bad ?? ""),       h("div", { class: "acts" }, h("button", { class: "btn main", type: "button", disabled: saving, onclick: save }, saving ? "One moment…" : "Save"), h("button", { class: "btn", type: "button", onclick: () => leave(true) }, "Cancel"), !w.id && h("p", { class: "dim" }, "It's kept on this frame, and doesn't go to anyone's Google or Apple calendar."))));
+        !w.only && field("repeat", "Repeats", h("div", { class: "choose" }, h("select", { id: "repeat", onchange: (e) => change({ repeat: e.target.value }) }, REPEATS.filter(([value]) => !(w.google && series && value === "never")).map(([value, label]) => h("option", { value, selected: w.repeat === value }, label))), icon("down"))), !w.only && often),
+      h("div", { class: "rest" }, line("place", "Place (optional)", 200), w.notesStay ? h("p", { class: "dim" }, "Its notes are long, or have links or formatting in them. They stay as they are, and can be changed in Google.") : field("notes", "Notes (optional)", h("textarea", { id: "notes", rows: "3", maxlength: "1000", oninput: (e) => keep({ notes: e.target.value }) }, w.notes)))),
+    h("div", { class: "end" }, h("p", { class: "bad", id: "bad", role: "alert" }, w.bad ?? ""), h("div", { class: "acts" }, h("button", { class: "btn main", type: "button", disabled: saving, onclick: save }, saving ? "One moment…" : "Save"), h("button", { class: "btn", type: "button", onclick: () => leave(true) }, "Cancel"), (groups || w.id) && h("p", { class: "dim" }, ends))));
     form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("#title, #place")) { e.preventDefault(); e.target.blur(); w.focus = null; void save(); } });
     // A phone's keyboard makes the page anew. Then whoever was typing goes on where they were.
     form.addEventListener("focusin", (e) => { w.focus = e.target.matches("input[type=text], textarea") ? e.target.id : null; });
@@ -1406,8 +1461,6 @@ function mountPage(el, frame) {
     const field0 = before ? form.querySelector(`#${CSS.escape(before)}`) : key && [...form.querySelectorAll("[data-key]")].find((e) => e.dataset.key === key);
     field0?.focus({ preventScroll: !w.focus });
     if (w.bad) complain(w, w.bad);
-    // Who a plan can be for is more than who has any now.
-    if (!groups) frame.call("for").then((all) => { groups = all; if (!gone && writing === w && at.writing) { if (all.length === 1) w.group ??= all[0].id; drawForm(); } }, () => {});
   }
 
   /** A plan's details, with Change and Remove for what's kept here. The same plan of two people is one line, and two plans. */
@@ -1417,20 +1470,21 @@ function mountPage(el, frame) {
     const box = detailsOf(frame, words, data, p, { heading, page: true, loaded: () => { reveal(); at.reveal = null; } }), mine = p.parts.filter((x) => x.change);
     setTimeout(reveal);
     if (!mine.length || frame.example) return box;
-    const sure = mine.find((x) => x.id === at.sure);
+    const sure = mine.find((x) => x.id === at.sure), which = mine.find((x) => x.id === at.which);
     const remove = async (part, all) => {
-      try { await frame.call("remove-plan", { cal: part.cal, id: part.id, all }); at.sure = at.trouble = null; if (all || !part.repeats) at.plan = null; } catch (e) {
+      try { await frame.call("remove-plan", { cal: part.cal, id: part.id, all }); at.sure = at.which = at.trouble = null; if (all || !part.repeats) at.plan = null; } catch (e) {
         const text = at.trouble = e.message || "It couldn't be removed. Try again.";
         setTimeout(() => { if (at.trouble === text) { at.trouble = null; feed.redraw(); } }, 12_000);
       }
       void feed.load();
       feed.redraw();
     };
-    const change = async (part) => {
+    const change = async (part, only = false) => {
+      at.which = null;
       try {
-        const { plan } = await frame.call(`plan?cal=${encodeURIComponent(part.cal)}&id=${encodeURIComponent(part.id)}`);
+        const { plan } = await frame.call(`plan?cal=${encodeURIComponent(part.cal)}&id=${encodeURIComponent(part.id)}${only ? "&edit=day" : part.google ? "&edit=all" : ""}`);
         if (gone) return;
-        if (plan) return write(plan, part.cal);
+        if (plan) return write(plan, part.cal, { only, google: part.google ? { cal: part.cal, name: p.cals.find((c) => c.id === part.cal).name } : null });
         at.trouble = "Someone has removed this event.";
       } catch (e) { at.trouble = e.message; }
       void feed.load();
@@ -1438,7 +1492,8 @@ function mountPage(el, frame) {
     };
     box.append(h("div", { class: "change" }, at.trouble && h("p", { class: "bad", role: "alert" }, at.trouble),
       sure ? [h("p", null, sure.repeats ? "Remove only this day, or all of them?" : `Remove it${mine.length > 1 ? ` for ${sure.group.name}` : ""}?`), h("div", { class: "acts" }, sure.repeats && h("button", { class: "btn danger", key: "day", onclick: () => remove(sure, false) }, "Only this day"), h("button", { class: "btn danger", key: "all", onclick: () => remove(sure, true) }, sure.repeats ? "All of them" : "Remove"), h("button", { class: "btn", key: "keep", onclick: () => { at.sure = null; feed.redraw(); } }, "Keep it"))]
-        : mine.map((part) => h("div", { class: "acts" }, mine.length > 1 && h("span", null, dots([part.group]), part.group.name), h("button", { class: "btn", key: `change${part.id}`, onclick: () => change(part) }, "Change"), h("button", { class: "btn", key: `remove${part.id}`, onclick: () => { at.sure = part.id; at.reveal = p.key; feed.redraw(); } }, "Remove")))));
+        : which ? [h("p", null, "Change only this day, or all of them?"), h("div", { class: "acts" }, h("button", { class: "btn", key: "one", onclick: () => change(which, true) }, "Only this day"), h("button", { class: "btn", key: "every", onclick: () => change(which) }, "All of them"), h("button", { class: "btn", key: "none", onclick: () => { at.which = null; feed.redraw(); } }, "Cancel"))]
+        : mine.map((part) => h("div", { class: "acts" }, mine.length > 1 && h("span", null, dots([part.group]), part.group.name), h("button", { class: "btn", key: `change${part.id}`, onclick: () => { if (!part.repeats) return void change(part); at.which = part.id; at.reveal = p.key; feed.redraw(); } }, "Change"), h("button", { class: "btn", key: `remove${part.id}`, onclick: () => { at.sure = part.id; at.reveal = p.key; feed.redraw(); } }, "Remove")))));
     return box;
   }
 
@@ -1507,7 +1562,7 @@ function mountPage(el, frame) {
       h("div", { class: "rows" }, away ? h("p", null, "Tap a day to see its events.") : mine.length ? mine.map((p) => {
         const open = at.plan === p.key;
         return h("div", { class: `plan${day === data.today && !p.allDay && p.to <= now && p.from < now ? " over" : ""}` },
-          h("button", { key: `p${p.key}`, "aria-expanded": String(open), onclick: () => { at.plan = at.reveal = open ? null : p.key; at.sure = at.trouble = null; feed.redraw(); } }, h("span", { class: "t" }, words.on(p, day)), dots(p.groups), h("b", null, titleOf(p)), h("span", { class: "w" }, names(p.groups)), icon("down")),
+          h("button", { key: `p${p.key}`, "aria-expanded": String(open), onclick: () => { at.plan = at.reveal = open ? null : p.key; at.sure = at.which = at.trouble = null; feed.redraw(); } }, h("span", { class: "t" }, words.on(p, day)), dots(p.groups), h("b", null, titleOf(p)), h("span", { class: "w" }, names(p.groups)), icon("down")),
           open && told(data, p, false));
       }) : h("p", null, has(data, day) ? "No events." : problem ? "Can't load this day's events." : "")));
   }
@@ -1517,7 +1572,7 @@ function mountPage(el, frame) {
     const columns = groups.map((g) => ({ day, label: g.name, plans: plans.filter((p) => p.groups.includes(g)).map((p) => (p.groups.length > 1 ? { ...p, groups: [g] } : p)) }));
     const cols = { "grid-template-columns": `${side}em repeat(${groups.length}, minmax(var(--least), 1fr))` };
     const whole = (p) => p.allDay || (p.from <= day * DAY && p.to >= (day + 1) * DAY);
-    const show = (p) => { foot = p; at.sure = at.trouble = null; feed.redraw(); }, move = (by) => { foot = null; go({ day: day + by, month: null }); };
+    const show = (p) => { foot = p; at.sure = at.which = at.trouble = null; feed.redraw(); }, move = (by) => { foot = null; go({ day: day + by, month: null }); };
     const real = (p) => plans.find((x) => x.key === p.key) ?? p;
     const hours = h("div", { class: "hoursbox" }, hoursGrid({ columns, words, now: feed.now(), today: data.today, hourHeight: 3, side, open: (p) => show(real(p)), chosen: foot?.key }));
     const heads = h("div", { class: "sides" }, h("div", { style: cols }, h("span"), groups.map((g) => h("div", { class: "gname" }, who(frame, g), h("span", null, g.name)))));
@@ -1547,7 +1602,7 @@ function mountPage(el, frame) {
     if (say) {
       body.className = "";
       const none = data && !data.any, may = maySetUp(frame);
-      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add the private link of a calendar, from Google, Apple, Outlook or another one." : "Someone who signs in can add your calendars."} Or start with an event of your own: press Add an event.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
+      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add your Google calendars, or the private link of another one, like from Apple or Outlook." : "Someone who signs in can add your calendars."} Or start with an event of your own: press Add an event.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
     }
     // A day in another month than the answer we have: its plans are on their way.
     const plans = choose(data.plans, seen), scroll = body.querySelector(".rows")?.scrollTop ?? 0, low = body.querySelector(".foot")?.scrollTop ?? 0;
@@ -1565,10 +1620,112 @@ function mountPage(el, frame) {
   const feed = live(el, frame, { range, draw });
   if (writing && Date.now() - writing.at > DRAFT) writing = null;
   if (!writing) at.writing = false;
-  if (at.writing) draw(null, null);
+  if (at.writing) { draw(null, null); askGroups().catch(() => {}); }
   const me = pageNow = { saved, redraw: () => { if (at.writing) drawForm(); else feed.redraw(); } };
   void feed.load();
   return () => { gone = true; if (pageNow === me) pageNow = null; clearTimeout(calmer); clearInterval(bored); if (place === at) at.left = Date.now(); feed.done(); };
+}
+
+// ---- The two guides ---------------------------------------------------------------------------------------------------------
+// Each step has words, a link to the right page at Google, and a drawing of the part of that page where something has to be pressed.
+// The drawings are ours, with made-up names. Each is a function by itself, so that one can be redrawn when Google moves things.
+
+const GUIDE = `
+  .guide { display: grid; gap: 1.5em; container-type: inline-size; } .guide .lead { max-width: 42em; display: grid; gap: .5em; }
+  .guide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.6em; }
+  .step { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9em; align-items: start; border-top: 1px solid var(--line); padding-top: 1.4em; }
+  .step > div:first-child { display: grid; gap: .7em; justify-items: start; } .step h3 { font: 700 1.1em/1.3 var(--font-display); display: flex; gap: .55em; align-items: baseline; } .step h3 i { flex: none; font-style: normal; color: var(--accent); }
+  .step b { font-weight: 700; } .step .note { font-size: .9em; color: var(--dim); } .step .drop, .step .address { width: 100%; }
+  @container (min-width: 46em) { .step { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 2em; } .step.alone { grid-template-columns: minmax(0, 42em); } }
+  a.btn { color: inherit; text-decoration: none; } .btn svg { width: 1.1em; height: 1.1em; }
+
+  .pic { --paper: #fff; --tint: #e9edf2; --type: #2b313a; --soft: #5d6876; --edge: #c9d0d9; --do: #2363c4; --hit: #d1400c; --yes: #2c7a3f; --care: #fdf3d6; padding: 1em; border-radius: calc(var(--radius) / 2); background: var(--tint); color: var(--type); font: 400 .86em/1.35 system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; overflow: hidden; }
+  .pic.night { --paper: #262b32; --tint: #171a1f; --type: #e6e9ed; --soft: #a4adb9; --edge: #444c57; --do: #86b4ff; --hit: #ff9a5c; --yes: #7fd493; --care: #40391f; }
+  .sheet { background: var(--paper); border: 1px solid var(--edge); border-radius: .5em; padding: .9em 1em; display: grid; gap: .75em; } .pic .over { margin: -.5em 0 0 2.4em; position: relative; box-shadow: 0 .25em 1em rgb(0 0 0 / .18); } .pic .after { margin-top: .9em; }
+  .pic .row { display: flex; align-items: center; gap: .7em; min-width: 0; } .pic .ends { display: flex; justify-content: flex-end; align-items: center; gap: 1.3em; } .pic .far { margin-left: auto; } .pic .menu { display: grid; gap: .6em; justify-items: start; }
+  .pic .head { font-weight: 600; font-size: 1.08em; } .pic .soft { color: var(--soft); } .pic .small { font-size: .88em; } .pic .go { color: var(--do); font-weight: 600; } .pic .yes { color: var(--yes); font-weight: 600; } .pic .care { background: var(--care); border-radius: .35em; padding: .45em .7em; font-size: .88em; }
+  .pic .full { background: var(--do); color: var(--paper); border-radius: 1.2em; padding: .35em 1em; font-weight: 600; } .pic .line { border: 1px solid var(--edge); border-radius: .35em; padding: .4em .7em; min-width: 0; overflow-wrap: anywhere; } .pic .round { border: 1px solid var(--edge); background: var(--paper); border-radius: 1.2em; padding: .25em .9em; font-weight: 400; }
+  .pic .topbar { padding: 0 .2em .9em; font-weight: 600; } .pic .of { display: grid; gap: .45em; } .pic .of > small { font-size: .85em; color: var(--soft); } .pic .of .line { display: flex; gap: .5em; }
+  .pic .tabs { display: flex; flex-wrap: wrap; gap: .5em 1.3em; border-bottom: 1px solid var(--edge); padding-bottom: .6em; } .pic .tabs .hit { margin-right: .5em; } .pic .dot { flex: none; width: .9em; height: .9em; border-radius: .2em; background: var(--c); } .pic .radio { flex: none; width: 1em; height: 1em; border-radius: 50%; border: .14em solid var(--soft); } .pic .radio.on { border: .32em solid var(--do); }
+  .hit { position: relative; display: inline-block; outline: .2em solid var(--hit); outline-offset: .22em; border-radius: .3em; } .hit.wide { display: block; }
+  .hit::after { content: attr(data-n); position: absolute; top: -1.15em; right: -1.15em; min-width: 1.55em; height: 1.55em; border-radius: 1em; background: var(--hit); color: var(--paper); font: 700 .85em/1.55 system-ui, sans-serif; text-align: center; } .pic .row > .hit { margin-left: .2em; } .pic .row > .hit:not(:last-child) { margin-right: .5em; } .pic .topbar > .hit { margin-left: .6em; } .pic .ends > .hit:last-child, .pic .row > .hit:last-child { margin-right: .7em; }
+`;
+/** A drawing. `say` is what it shows, for who can't see it. */
+const pic = (say, ...inside) => h("div", { class: "pic", role: "img", "aria-label": say }, h("div", { "aria-hidden": "true" }, inside));
+const sheet = (...inside) => h("div", { class: "sheet" }, inside), over = (...inside) => h("div", { class: "sheet over" }, inside);
+/** What to press, and as which one. */
+const hit = (n, what, wide) => h("span", { class: `hit${wide ? " wide" : ""}`, "data-n": String(n) }, what);
+const bit = (c, ...text) => h("span", { class: c }, text);
+const row = (...inside) => h("div", { class: "row" }, inside), ends = (...inside) => h("div", { class: "ends" }, inside), menu = (...inside) => h("div", { class: "menu" }, inside);
+/** A field with its name over it. */
+const boxOf = (name, what) => h("div", { class: "of" }, h("small", null, name), what);
+/** What's on top of every page of Google Cloud. The button in it has the name of the project that's chosen. */
+const topbar = (project) => h("div", { class: "topbar row" }, bit("soft", "☰"), bit("", "Google Cloud"), project);
+
+const ROBOT = "family-frame@your-project.iam.gserviceaccount.com"; // in drawings, while there's no real one
+const drawProject = () => pic("The page New Project: type a name in Project name, leave the rest, and press Create", topbar(), sheet(
+  bit("head", "New Project"), boxOf("Project name *", hit(1, bit("line", "Family Frame"), true)), bit("soft small", "Project ID: family-frame-12345. It cannot be changed later. Edit"), boxOf("Parent resource *", bit("line soft", "No organisation", bit("far", "Browse"))), row(hit(2, bit("full", "Create")), bit("go", "Cancel"))));
+const drawEnable = () => pic("The page Google Calendar API: your project's name at the top, and the button Enable. When it's on, it says API Enabled", topbar(hit(1, bit("round", "Family Frame"))),
+  sheet(bit("head", "Google Calendar API"), bit("soft", "Product details"), row(hit(2, bit("full", "Enable")))), h("div", { class: "sheet after" }, bit("soft small", "When it's on:"), row(bit("full", "Manage"), bit("yes", "✓ API Enabled"))));
+const drawAccount = () => pic("The form Create service account: type a name, leave the rest, and press Create and close at the bottom", topbar(bit("round", "Family Frame")), sheet(
+  bit("head", "1  Create service account"), boxOf("Service account name", hit(1, bit("line", "Family Frame"), true)), boxOf("Service account ID *", bit("line soft", "family-frame")), boxOf("Service account description", bit("line", "\u00a0")), row(bit("line go", "Create and continue")), bit("soft", "2  Permissions (optional)"), bit("soft", "3  Principals with access (optional)"), row(hit(2, bit("full", "Create and close")), bit("go", "Cancel"))));
+const drawKey = () => pic("The page of the service account: the tab Keys, then Add key, Create new key, JSON and Create", topbar(bit("round", "Family Frame")),
+  sheet(bit("head", "Family Frame"), h("div", { class: "tabs" }, bit("soft", "Details"), bit("soft", "Permissions"), hit(1, bit("go", "Keys")), bit("soft", "Metrics"), bit("soft", "Logs")), bit("care", "Service account keys could pose a security risk…"), row(hit(2, bit("line go", "Add key ▾"))), menu(hit(3, "Create new key"), bit("soft", "Upload existing key"))),
+  over(bit("head", "Create private key for “Family Frame”"), bit("soft small", "Key type"), row(bit("radio on"), "JSON", bit("soft small", "Recommended")), row(bit("radio"), "P12"), ends(bit("go", "Cancel"), hit(4, bit("go", "Create")))));
+const drawMenu = () => pic("The list My calendars: the three dots next to a calendar, then Settings and sharing", sheet(bit("head", "My calendars"), row(h("i", { class: "dot", style: { "--c": "#3f7a2c" } }), "Maya", bit("far"), hit(1, "\u00a0⋮\u00a0")), row(h("i", { class: "dot", style: { "--c": "#b45309" } }), "Family")),
+  over(menu(bit("soft", "Display this only"), bit("soft", "Hide from list"), hit(2, "Settings and sharing"))));
+const drawShare = (email) => pic("The part Shared with: press Add people and groups, then paste the frame's address", sheet(bit("head", "Shared with"), bit("soft", "Maya (you)"), row(hit(1, bit("line go", "+ Add people and groups")))), over(bit("head", "Share with specific people"), hit(2, bit("line", email), true)));
+const drawPermission = () => pic("The list Permissions: choose Make changes and see event details, then press Send", sheet(bit("soft small", "Permissions"), menu(bit("soft", "See only free/busy (hide details)"), bit("soft", "See event details"), bit("soft", "Make changes (see private events as free/busy)"), hit(1, "Make changes and see event details"), bit("soft", "Make changes and manage sharing")), ends(bit("go", "Cancel"), hit(2, bit("full", "Send")))));
+const drawAddress = () => pic("The part Integrate calendar, with the Calendar ID", sheet(bit("head", "Integrate calendar"), boxOf("Calendar ID", hit(1, bit("line", "f4m1ly0123@group.calendar.google.com"), true)), bit("soft", "Public URL to this calendar")));
+
+const bold = (text) => h("b", null, text);
+const LEVEL = "Make changes and see event details";
+/** Guide 1. `drop` is the real place for the file, in the last step. */
+const makeAccount = (drop) => ({
+  title: "Make the frame's Google account", lead: ["Your frame gets an account of its own at Google, a kind of robot. You only do this once. It's free, takes about 10 minutes, and works best on a computer.", "Use a personal Google account. Companies often block step 4."],
+  steps: [
+    { title: "Make a project", open: ["Open New Project", "https://console.cloud.google.com/projectcreate"], text: [["Type a ", bold("Project name"), " over the one that's there, like Family Frame. Leave the rest as it is, and press ", bold("Create"), "."]], note: "The first time, Google may ask you to accept its terms. A notice about how many projects you have left doesn't matter.", draw: drawProject },
+    { title: "Switch on Google Calendar", open: ["Open Google Calendar API", "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"], text: [["The button at the top should have the name of your new project. If not, press it and choose that one. Then press ", bold("Enable"), "."], ["Does it say ", bold("API Enabled"), ", ", bold("Manage"), " or ", bold("Disable API"), "? Then it's on. Don't press anything more."]], note: "It may say that you need credentials. The next steps do that.", draw: drawEnable },
+    { title: "Make the robot account", open: ["Open Create service account", "https://console.cloud.google.com/iam-admin/serviceaccounts/create"], text: [["Type a ", bold("Service account name"), ", like Family Frame. Leave the rest, and press ", bold("Create and close"), " at the bottom."]], note: "On some screens that button is called Done.", draw: drawAccount },
+    { title: "Get its key", open: ["Open Service accounts", "https://console.cloud.google.com/iam-admin/serviceaccounts"], text: [["In the list, press its email address, then the tab ", bold("Keys"), ". Press ", bold("Add key"), " and ", bold("Create new key"), ". Leave it on ", bold("JSON"), ", and press ", bold("Create"), ". A file is downloaded."], ["The warning about keys on that page is normal. Your frame needs this file. Keep it private, like a password."]], note: "Does Google say that making keys isn't allowed? Then this account belongs to an organisation that blocks it. Start again with a personal Google account.", draw: drawKey },
+    { title: "Give the file to your frame", text: [["Your frame tries the key and keeps it encrypted. After that, you can delete the file."]], more: drop, note: "Did you lose the file, or did someone else get it? On that tab Keys, press the bin next to the key: then it's no use to anyone. Make a new one, and give that to your frame." },
+  ],
+});
+/** Guide 2, for each person in their own account. `email` is what they share with. */
+const shareCalendar = (email, address, next) => ({
+  title: "Share a calendar with the frame", lead: ["Everyone does this on a computer, in their own Google account, and only for the calendars that matter.", "For events that are for everyone, make one shared calendar in Google, like “Family”, and share that one too."],
+  steps: [
+    { title: "Open the calendar's settings", open: ["Open Google Calendar", "https://calendar.google.com"], text: [["On the left, under ", bold("My calendars"), ", point at the calendar. Press its three dots, then ", bold("Settings and sharing"), "."]], draw: drawMenu },
+    { title: "Add the frame", text: [["Under ", bold("Shared with"), ", press ", bold("Add people and groups"), ". Paste the frame's address:"]], more: address, draw: () => drawShare(email) },
+    { title: "Choose what it may do", text: [["Choose ", bold(LEVEL), ", and press ", bold("Send"), "."]], note: "Is that choice missing? Work and school calendars often can't be shared with someone outside.", draw: drawPermission },
+    { title: "Add it on the frame", text: [["The frame asks for the calendar's address. For someone's main calendar that's their Gmail address. For any other, it's the ", bold("Calendar ID"), " on the same settings page, under ", bold("Integrate calendar"), "."]], more: next, draw: drawAddress },
+  ],
+});
+/** The second guide to send to someone else, who doesn't have to come to the frame for it. */
+export const stepsToSend = (email) => `Share your Google calendar with our family frame
+
+On a computer, in your own Google account:
+
+1. Open https://calendar.google.com
+2. On the left, under My calendars, point at your calendar. Press the three dots, then Settings and sharing.
+3. Under Shared with, press Add people and groups, and paste this address:
+   ${email}
+4. Choose "${LEVEL}", and press Send.
+5. Tell me the calendar's address. For your main calendar it's your Gmail address. For any other, it's the Calendar ID on the same page, under Integrate calendar.
+
+Work and school calendars may not allow this.`;
+
+/** Puts text on the clipboard. On a plain http address browsers only let an old way do that. */
+async function copyText(el, text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* Then the old way. */ }
+  const area = h("textarea", { readonly: true, style: { position: "fixed", opacity: "0" } });
+  area.value = text;
+  el.append(area);
+  area.select();
+  let done = false;
+  try { done = document.execCommand("copy"); } catch { /* Then not. */ }
+  area.remove();
+  return done;
 }
 
 // ---- Setting up -----------------------------------------------------------------------------------------------------------
@@ -1580,11 +1737,17 @@ const SETUP = `
   .entry .spot { width: .9em; height: .9em; } .entry b { font-weight: 600; } .entry small { font-size: .88em; color: var(--dim); } .entry small.bad { color: var(--danger); }
   .color { width: 2.4em; height: 2.4em; border-radius: 50%; background: var(--c); border: .2em solid var(--card); outline: .12em solid transparent; } .color[aria-pressed="true"] { outline-color: var(--ink); }
   details.help { border: 1px solid var(--line); border-radius: calc(var(--radius) / 2); padding: .5em .8em; } .help summary { cursor: pointer; font-weight: 600; line-height: 1.8; } .help p { margin: .5em 0; } .help b { font-weight: 600; }
-  @media (pointer: coarse) { .color { min-height: 44px; } .color { min-width: 44px; } .help summary { padding: .55em 0; } }
+  .setup.broad { max-width: 62em; }
+  .address { display: flex; flex-wrap: wrap; gap: .5em .8em; align-items: center; border: 1px solid var(--line); border-radius: calc(var(--radius) / 2); padding: .6em .8em; } .address > span { flex: 1 1 14em; min-width: 0; display: grid; line-height: 1.35; } .address code { font: inherit; font-weight: 600; overflow-wrap: anywhere; user-select: all; } .address small { font-size: .88em; color: var(--dim); }
+  .drop { border: .14em dashed color-mix(in srgb, var(--ink) 35%, transparent); border-radius: calc(var(--radius) / 2); padding: 1em; display: grid; gap: .7em; justify-items: start; } .drop.over { border-color: var(--accent); background: var(--field); } .drop > p:first-child { font-weight: 600; }
+  .drop textarea { width: 100%; min-height: 7em; padding: .5em .7em; border: 1px solid var(--line); border-radius: calc(var(--radius) / 2); background: var(--field); color: inherit; font: inherit; } .drop ::placeholder { color: var(--dim); opacity: 1; }
+  .may { display: grid; gap: .5em; justify-items: start; border-left: .25em solid var(--accent); padding: .1em 0 .1em .8em; } .may .address { width: 100%; } .plainlink { justify-self: start; text-decoration: underline; text-underline-offset: .2em; min-height: 2em; }
+  @media (pointer: coarse) { .plainlink { min-height: 44px; } .color { min-height: 44px; } .color { min-width: 44px; } .help summary { padding: .55em 0; } }
 `;
 
 /** What someone typed in a form. Never the link: only that there was one, to say that it has to be pasted again. */
 let draft = null;
+const GUIDED = 3 * 3_600_000; // a guide stays open for longer: most of it happens on Google's pages
 /** Saving goes on when someone leaves, and reading a calendar can take a while. So both of these outlive a screen. */
 let sending = false;
 let screen = null; // the setup screen that's there now
@@ -1602,9 +1765,14 @@ function mountSetup(el, frame) {
   const words = wordsFor(frame.settings);
   let known = null, problem = null, news = null, gone = false, hush = null, again = null;
   let typed = ""; // the link, only as long as its form is on the screen
+  /** The key file is also only here as long as this screen is: its text when it has to be tried again, and what was wrong with it. */
+  const key = { text: "", bad: "", trying: false, paste: false, words: "" };
+  let offers = []; // calendars that are shared with the frame already, and not added here
   const start = h("div", { class: "start" }), box = h("div", { class: "setup" });
-  el.replaceChildren(h("style", null, BASE + BUTTONS + FIELDS + SETUP), start, box);
-  if (draft && Date.now() - draft.at > DRAFT) draft = null;
+  el.replaceChildren(h("style", null, BASE + BUTTONS + FIELDS + SETUP + GUIDE), start, box);
+  if (draft && Date.now() - draft.at > (draft.kind === "guide" ? GUIDED : DRAFT)) draft = null;
+  // A file that lands next to its place would be opened by the browser, and a key shouldn't be on the screen.
+  for (const event of ["dragover", "drop"]) el.addEventListener(event, (e) => e.preventDefault());
 
   async function load() {
     clearTimeout(again);
@@ -1612,7 +1780,7 @@ function mountSetup(el, frame) {
     if (gone) return;
     if (problem) again = setTimeout(load, 20_000);
     // What someone is typing in stays as it is.
-    if (!draft || !box.querySelector("form")) calm.draw();
+    if (!draft || !box.querySelector("form, .guide")) calm.draw();
   }
   const say = (text, good = true) => { if (gone) return void screen?.say(text, good); news = text ? { text, good } : null; clearTimeout(hush); if (text) hush = setTimeout(() => { news = null; if (!draft) calm.draw(); }, 12_000); };
   const open = (kind, what) => { draft = { at: Date.now(), kind, ...what }; say(null); draw(); toStart(); };
@@ -1646,20 +1814,131 @@ function mountSetup(el, frame) {
       const g = group(c.group);
       if (c.left) return ["It was for someone who isn't in the family any more. Choose who it's for.", true];
       if (c.kind === "hours") return [`${forWhom(g)}. ${daysText(c.days)}, ${words.range(hm(c.from), hm(c.to) + (hm(c.to) <= hm(c.from) ? DAY : 0))}`];
+      const may = { change: "Can add and change events", look: "Can only look", busy: "Can only see when it's busy" }[c.role];
       if (c.problem) return [`${c.problem}${c.since ? ` Last read ${lastRead(toMin(c.since))}.` : ""}`, true];
-      return [`${forWhom(g)}. ${c.found === null ? "Reading it now…" : `${c.found} event${c.found === 1 ? "" : "s"}`}${c.titles ? "" : ", shown as Busy"}${c.counts ? "" : ", not in the compact view"}${c.skipped ? `. ${c.skipped} couldn't be read completely` : ""}`];
+      return [`${forWhom(g)}. ${c.found === null ? "Reading it now…" : `${c.found} event${c.found === 1 ? "" : "s"}`}${c.titles ? "" : ", shown as Busy"}${c.counts ? "" : ", not in the compact view"}${c.skipped ? `. ${c.skipped} couldn't be read completely` : ""}${may ? `. ${may}` : ""}`];
     };
     const entry = (color, name, [text, bad] = [], act) => h("button", { class: "entry", onclick: act }, h("i", { class: "spot", style: { "--c": color } }), h("span", null, h("b", null, name), text && h("small", { class: bad ? "bad" : "" }, text)), icon("next"));
-    const links = known.calendars.filter((c) => c.kind === "link"), hours = known.calendars.filter((c) => c.kind === "hours");
+    const inGoogle = known.calendars.filter((c) => c.kind === "google"), links = known.calendars.filter((c) => c.kind === "link"), hours = known.calendars.filter((c) => c.kind === "hours");
     box.replaceChildren(
       news ? h("p", { class: news.good ? "good" : "bad", role: "status" }, news.text) : "",
-      h("section", { class: "stack" }, h("h2", null, "Calendars"), links.length ? h("div", null, links.map((c) => entry(group(c.group).color, c.name, about(c), () => open("calendar", { ...c })))) : h("p", { class: "dim" }, "Add a calendar with its private link. Your frame only reads it, and never shows the link again. Events can also be kept on the frame itself: on the full page, press Add an event."),
-        h("div", { class: "acts" }, h("button", { class: "btn main", onclick: () => open("calendar", { name: "", group: null, titles: true, counts: true }) }, icon("add"), "Add a calendar"), links.length > 0 && h("button", { class: "btn far", onclick: () => frame.close() }, "Done"))),
+      h("section", { class: "stack" }, h("h2", null, "Google"),
+        inGoogle.length > 0 && h("div", null, inGoogle.map((c) => entry(group(c.group).color, c.name, about(c), () => open("google", { ...c, ready: true })))),
+        known.google ? [!inGoogle.length && h("p", { class: "dim" }, "Share a calendar with the frame's address in Google, then add it here."),
+          h("div", { class: "acts" }, h("button", { class: "btn main", onclick: addGoogle }, icon("add"), "Add a Google calendar"), h("button", { class: "btn", onclick: () => open("guide", { which: 2 }) }, "How to share a calendar"), inGoogle.some((c) => c.problem) && h("button", { class: "btn", disabled: sending, onclick: () => send("refresh", {}, load) }, icon("refresh"), "Try again")),
+          addressBox(known.google.email, h("button", { class: "btn quiet", onclick: () => open("key", {}) }, "Change the key"))]
+        : [h("p", { class: "dim" }, inGoogle.length ? "Add a key again to keep these up to date." : "See your Google calendars here, and save events from the frame in them. For that, the frame gets its own account at Google. You make it once."),
+          h("div", { class: "acts" }, h("button", { class: "btn main", onclick: () => open("guide", { which: 1 }) }, "Show me how")), keyPlace("Have the key file already? Drop it here.")]),
+      h("section", { class: "stack" }, h("h2", null, "Other calendars"), links.length ? h("div", null, links.map((c) => entry(group(c.group).color, c.name, about(c), () => open("calendar", { ...c })))) : h("p", { class: "dim" }, "From Apple, Outlook and others, with a private link. Your frame only reads them, and never shows the link again. Events can also be kept on the frame itself: on the full page, press Add an event."),
+        h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => open("calendar", { name: "", group: null, titles: true, counts: true }) }, icon("add"), "Add a calendar"), links.length + inGoogle.length > 0 && h("button", { class: "btn far", onclick: () => frame.close() }, "Done"))),
       h("section", { class: "stack" }, h("h2", null, "Regular hours"), hours.length ? h("div", null, hours.map((c) => entry(group(c.group).color, c.name, about(c), () => open("hours", { ...c })))) : h("p", { class: "dim" }, "For what's the same every week, like work from Monday to Friday. No link needed."),
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => open("hours", { name: "", group: null, counts: true, days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" }) }, icon("add"), "Add regular hours"))),
       h("section", { class: "stack" }, h("h2", null, "Groups"), h("p", { class: "dim" }, "Each calendar is for someone in the family, for everyone, or for a group you make, like Work, Personal or School."), own.length > 0 && h("div", null, own.map((g) => entry(g.color, g.name, [], () => open("group", { ...g })))),
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => open("group", { name: "", color: known.colors[0] }) }, icon("add"), "Add a group"))));
   }
+
+  // ---- Google ----------------------------------------------------------------------------------------------------------
+
+  const copies = (label, text) => {
+    const button = h("button", { class: "btn", type: "button", onclick: async () => { button.replaceChildren((await copyText(el, text)) ? "Copied" : "Select it and copy"); setTimeout(() => button.replaceChildren(label), 2_500); } }, label);
+    return button;
+  };
+  const addressBox = (email, ...more) => h("div", { class: "address" }, h("span", null, h("small", null, "The frame's address at Google"), h("code", null, email)), copies("Copy", email), more);
+
+  /** Tries a key file. Its text stays on this screen when it didn't work, to try again when Google is ready. */
+  async function tryKey(text) {
+    if (key.trying) return;
+    Object.assign(key, { text, bad: "", trying: true });
+    redrawKey();
+    let trouble = null;
+    try { await frame.call("google-key", { file: text }); } catch (e) { trouble = e.message || "It couldn't be saved. Try again."; }
+    key.trying = false;
+    if (trouble !== null) { key.bad = trouble; if (!gone) redrawKey(); return; }
+    Object.assign(key, { text: "", bad: "", paste: false });
+    if (draft && ["guide", "key"].includes(draft.kind)) draft = null;
+    say("The key works. Now share your calendars with the frame, and add them here.");
+    settle();
+  }
+  async function takeFile(file) {
+    if (!file) return;
+    if (file.size > 20_000) { key.bad = "That isn't a key file. It's a small file, and its name ends in .json."; return redrawKey(); }
+    void tryKey(await file.text());
+  }
+  /** Where the key file goes: dropped, chosen, or as text. */
+  function keyPlace(words) {
+    key.words = words;
+    const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: (e) => void takeFile(e.target.files[0]) });
+    const area = key.paste && h("textarea", { id: "key", "aria-label": "The text of the key file", placeholder: "Paste all of the text in the file", spellcheck: "false", autocomplete: "off", oninput: (e) => { key.text = e.target.value; } });
+    if (area) area.value = key.text;
+    const place = h("div", { class: "drop" }, h("p", null, key.trying ? "Trying the key at Google…" : words), area, key.bad && h("p", { class: "bad", role: "alert" }, key.bad), file,
+      h("div", { class: "acts" }, h("button", { class: "btn", type: "button", disabled: key.trying, onclick: () => file.click() }, icon("file"), "Choose the file"),
+        key.paste ? h("button", { class: "btn", type: "button", disabled: key.trying, onclick: () => void tryKey(key.text) }, "Use this text") : h("button", { class: "btn quiet", type: "button", disabled: key.trying, onclick: () => { Object.assign(key, { paste: true, text: "", bad: "" }); redrawKey(); box.querySelector("#key")?.focus(); } }, "Paste its text"),
+        key.bad && key.text && !key.paste && h("button", { class: "btn", type: "button", onclick: () => void tryKey(key.text) }, icon("refresh"), "Try again")));
+    const hover = (on) => (e) => { e.preventDefault(); place.classList[on ? "add" : "remove"]("over"); };
+    for (const event of ["dragenter", "dragover"]) place.addEventListener(event, hover(true));
+    place.addEventListener("dragleave", hover(false));
+    place.addEventListener("drop", (e) => { hover(false)(e); void takeFile(e.dataTransfer?.files[0]); });
+    return place;
+  }
+  /** Only that part, so that a guide stays where someone was reading. */
+  function redrawKey() { const old = box.querySelector(".drop"); if (old?.replaceWith) old.replaceWith(keyPlace(key.words)); else draw(); }
+
+  /** Opens the form, and asks which calendars are shared already. */
+  function addGoogle() {
+    open("google", { name: "", address: "", group: null, titles: true, counts: true });
+    frame.call("google-found").then(({ found = [] }) => { offers = found; if (!gone && draft?.kind === "google" && !draft.ready) draw(); }, () => {});
+  }
+  /** Looks an address up at Google: whether it's shared, what it's called, and what the frame may do. */
+  function findGoogle(address) {
+    if (!address.trim()) { keep({ bad: "Type the calendar's address." }); return draw(); }
+    keep({ address, bad: null, unshared: false });
+    void send("google-find", { address }, (found) => {
+      const same = known.groups.find((g) => g.name.toLowerCase() === (found.name ?? "").toLowerCase());
+      if (found.unshared) keep({ unshared: true }); else keep({ ready: true, address: found.address, name: found.name, role: found.role, group: draft.group ?? same?.id ?? null });
+      draw();
+      toStart();
+    });
+  }
+  const MAY = { change: "The frame can add and change events here.", look: "The frame can only look here.", busy: "The frame can only see when it's busy here, and not with what." };
+  const howToShare = (label) => h("button", { class: "plainlink", type: "button", onclick: () => open("guide", { which: 2, under: draft }) }, label);
+  const mayDo = (role) => role && h("div", { class: "may" }, h("p", null, MAY[role]), role !== "change" && [h("p", { class: "dim" }, `To save events in it too, choose “${LEVEL}” for the frame's address in Google.`), howToShare("How to do that")]);
+  function googleForm(d, sayBad) {
+    if (!d.ready) return [h("h2", null, "Add a Google calendar"),
+      offers.length > 0 && h("fieldset", { class: "field" }, h("legend", null, "Shared with the frame already"), h("div", { class: "pick" }, offers.map((o) => h("button", { class: "pill", type: "button", key: o.address, disabled: sending, onclick: () => findGoogle(o.address) }, h("span", null, o.name || o.address))))),
+      h("div", { class: "field" }, h("label", { for: "address" }, offers.length ? "Another one, by its address" : "The calendar's address"), h("input", { id: "address", type: "text", inputmode: "email", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", maxlength: "400", placeholder: "name@gmail.com", value: d.address, oninput: (e) => keep({ address: e.target.value, unshared: false }) }),
+        h("small", null, "For someone's main calendar, that's their Gmail address. For any other, it's the Calendar ID: in Google Calendar, open the calendar's settings and look under Integrate calendar.")),
+      d.unshared ? h("div", { class: "may", role: "alert" }, h("p", { class: "bad" }, "This calendar isn't shared with the frame yet."), h("p", null, "Share it with the address below, in Google. Then press Try again. Check the address above too."), addressBox(known.google?.email ?? ""), howToShare("How to share a calendar")) : howToShare("How to share a calendar"),
+      bad(), h("div", { class: "acts" }, h("button", { class: "btn main", type: "button", disabled: sending, onclick: () => findGoogle(d.address) }, sending ? "One moment…" : d.unshared ? "Try again" : "Next"), h("button", { class: "btn", type: "button", onclick: shut }, "Cancel"))];
+    const save = () => {
+      if (!d.name.trim()) return sayBad("Give it a name.");
+      if (!d.group || d.left) return sayBad("Choose who or what it's for.");
+      void send("calendar", { id: d.id, kind: "google", address: d.address, name: d.name, group: d.group, titles: d.titles, counts: d.counts }, (saved) => { say(`${d.name}: ${saved.found ? `${saved.found} event${saved.found > 1 ? "s" : ""} found.` : "saved."}`); shut(); });
+    };
+    return [h("h2", null, d.id ? "Change this calendar" : "Add a Google calendar"), nameField("Name", "Sam", 60), h("p", { class: "dim", style: { "overflow-wrap": "anywhere" } }, `In Google: ${d.address}`), d.problem ? h("p", { class: "bad" }, d.problem) : mayDo(d.role), groupField(),
+      check("titles", "Show what the events are", "Turn it off to show only “Busy”. Then nothing can be added to it or changed from here."), check("counts", "Counts as busy in the compact view", "Turn it off for holidays, birthdays and the like."),
+      bad(), actions(save, remove("Its events go from every screen. Nothing changes in Google, and it stays shared with the frame there."))];
+  }
+  function keyForm(d) {
+    const forget = () => send("google-forget", {}, () => { say("The key is gone from your frame."); shut(); });
+    return [h("h2", null, "The frame's Google key"), addressBox(known.google?.email ?? ""),
+      h("p", null, "Put another key in its place here. If it's for another address, every calendar has to be shared with that one again."), keyPlace("Drop the new key file here."),
+      d.sure ? h("div", { class: "stack" }, h("p", null, "Then your Google calendars aren't updated any more, and events can't be saved in them. What's on the frame now goes when it starts again. Nothing is deleted in Google."), bad(), h("div", { class: "acts" }, h("button", { class: "btn main", type: "button", disabled: sending, onclick: forget }, "Remove the key"), h("button", { class: "btn", type: "button", onclick: () => { keep({ sure: false }); draw(); } }, "Keep it")))
+        : h("div", { class: "acts" }, h("button", { class: "btn", type: "button", onclick: shut }, "Cancel"), h("button", { class: "btn quiet danger far", type: "button", onclick: () => { keep({ sure: true }); draw(); } }, "Remove the key"))];
+  }
+  /** A guide, all of it on one page. */
+  function drawGuide() {
+    const email = known.google?.email ?? ROBOT, under = draft.under, back = () => h("button", { class: "btn", type: "button", onclick: shut }, icon("back"), "Back");
+    const next = () => h("button", { class: "btn main", type: "button", onclick: () => (under ? shut() : addGoogle()) }, under ? "Back to the calendar" : "Add a Google calendar");
+    const guide = draft.which === 1 ? makeAccount(() => keyPlace("Drop the key file here.")) : shareCalendar(email, () => addressBox(email), next);
+    box.replaceChildren(h("div", { class: "guide" }, h("div", { class: "lead" }, h("h2", null, guide.title), guide.lead.map((text) => h("p", null, text)),
+      h("div", { class: "acts" }, back(), draft.which === 2 && [copies("Copy these steps", stepsToSend(email)), h("span", { class: "dim" }, "To send to someone else in the family.")])),
+    h("ol", null, guide.steps.map(({ title, text, open: link, note, more, draw: picture }, i) => h("li", { class: `step${picture ? "" : " alone"}` },
+      h("div", null, h("h3", null, h("i", null, `${i + 1}.`), h("span", null, title)), link && h("a", { class: "btn", href: link[1], target: "_blank", rel: "noopener noreferrer" }, link[0], icon("out")), text.map((line) => h("p", null, line)), more?.(), note && h("p", { class: "note" }, note)),
+      picture?.()))), h("div", { class: "acts" }, back())));
+    nights();
+  }
+  /** The drawings have their own calm colours, for light and for dark themes. */
+  const nights = () => { for (const p of box.querySelectorAll(".pic")) p.classList[frame.isDark?.() ? "add" : "remove"]("night"); };
   const hm = (text) => text.slice(0, 2) * 60 + +text.slice(3);
   const short = (d) => dated(4 + ((d + 6) % 7), { weekday: "short" }); // day 4 was a Monday
   function daysText(days) {
@@ -1684,7 +1963,9 @@ function mountSetup(el, frame) {
   function drawForm() {
     const d = draft, sayBad = (text) => { keep({ bad: text }); draw(); };
     let inside;
-    if (d.kind === "group") {
+    if (d.kind === "google") inside = googleForm(d, sayBad);
+    else if (d.kind === "key") inside = keyForm(d);
+    else if (d.kind === "group") {
       inside = [h("h2", null, d.id ? "Change this group" : "A new group"), nameField("Name", "School", 30),
         h("fieldset", { class: "field" }, h("legend", null, "Colour"), h("div", { class: "pick" }, known.colors.map((c, i) => h("button", { class: "color", type: "button", key: c, style: { "--c": c }, "aria-label": `Colour ${i + 1}`, "aria-pressed": String(d.color === c), onclick: () => { keep({ color: c }); draw(); } })))),
         bad(), actions(() => send("group", { id: d.id, name: d.name, color: d.color }, ({ id }) => { if (d.under) d.under.group = id; else say("Saved."); const next = d.under; draft = null; if (next) { draft = next; draft.left = false; } renew(); }), { ask: "Its calendars and events stay, and move to Everyone.", act: () => send("remove-group", { id: d.id }, () => { say(`${d.name} is gone.`); shut(); }) })];
@@ -1718,17 +1999,20 @@ function mountSetup(el, frame) {
   function draw() {
     if (gone) return void screen?.draw();
     if (!known) return box.replaceChildren(h("p", { class: problem ? "bad" : "dim" }, problem ?? ""));
-    const active = box.getRootNode().activeElement, id = active?.id, key = active?.dataset?.key;
-    if (draft) drawForm(); else drawList();
-    const again = id ? box.querySelector(`#${CSS.escape(id)}`) : key && [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === key);
+    const active = box.getRootNode().activeElement, id = active?.id, focused = active?.dataset?.key;
+    box.className = `setup${draft?.kind === "guide" ? " broad" : ""}`;
+    if (draft?.kind === "guide") drawGuide(); else if (draft) drawForm(); else drawList();
+    const again = id ? box.querySelector(`#${CSS.escape(id)}`) : focused && [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === focused);
     again?.focus({ preventScroll: true });
   }
   const calm = steady(el, draw);
   const me = screen = { say, settle, renew, draw, load };
   frame.onRefresh(() => { if (!gone) void load(); });
+  frame.onTheme?.(() => { if (!gone) nights(); });
   void load();
   return () => {
     gone = true;
+    key.text = "";
     if (screen === me) screen = null;
     clearTimeout(hush);
     clearTimeout(again);
