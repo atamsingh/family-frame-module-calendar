@@ -46,7 +46,7 @@ const WORDS = {
   slow: "The calendar took too long to answer. Try again in a bit.",
   away: "The calendar can't be reached right now. Try again in a bit.",
   large: "That calendar is too big. There's room for 10 MB.",
-  heavy: "That calendar has repeating plans that take too long to work out.",
+  heavy: "That calendar has repeating events that take too long to work out.",
   lost: "The link can't be opened any more, because the frame's own secret has changed. Paste it again.",
 };
 
@@ -612,7 +612,7 @@ export function makePlan(ask, old = null, day = null) {
     length = minutesOf(end) - minutesOf(start) + (whole ? 1440 : 0);
     if (length < 0 || (whole && !length)) refuse("It ends before it starts.");
   } else if (was && (was.min === null) === whole) length = was.length;
-  if (length > ROOM.days * 1440) refuse(`A plan can last ${ROOM.days} days at most.`);
+  if (length > ROOM.days * 1440) refuse(`An event can last ${ROOM.days} days at most.`);
 
   const repeat = has("repeat") ? ask.repeat : old?.repeat ?? "never";
   let first = start.day;
@@ -999,7 +999,7 @@ export default async function start(rails) {
 
   /** The same words, however they were typed. */
   const alike = (a, b) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
-  const GONE = "Someone has removed this plan.";
+  const GONE = "Someone has removed this event.";
 
   const frameHome = {
     group: async (plan) => ((await allGroups()).some((g) => g.id === plan.group) ? plan.group : EVERYONE.id),
@@ -1033,7 +1033,7 @@ export default async function start(rails) {
           return { there: true, same, plan: await this.tell(key, p, day) };
         }
       }
-      if (kept.size >= ROOM.plans) refuse(`There's room for ${ROOM.plans} plans on this frame, and that's how many there are. Remove some old ones first.`);
+      if (kept.size >= ROOM.plans) refuse(`There's room for ${ROOM.plans} events on this frame, and that's how many there are. Remove some old ones first.`);
       const key = randomBytes(6).toString("base64url");
       await this.put(key, plan);
       return { plan: await this.tell(key, plan) };
@@ -1062,7 +1062,7 @@ export default async function start(rails) {
   /** Where plans can be changed, by calendar. */
   const writable = new Map([[KEPT, frameHome]]);
 
-  const homeFor = (cal) => writable.get(cal ?? KEPT) ?? refuse("Plans in that calendar can only be changed there.");
+  const homeFor = (cal) => writable.get(cal ?? KEPT) ?? refuse("Events in that calendar can only be changed there.");
   /** The group is one there is, or the plan would end up with everyone without anybody saying so. */
   async function checkGroup(ask, needed) {
     if (needed || ask.group !== undefined) if (!(await allGroups()).some((g) => g.id === ask.group)) refuse("Choose who or what it's for.");
@@ -1090,9 +1090,9 @@ export default async function start(rails) {
     "add-plan": forPage(async ({ cal, ...ask }) => {
       await checkGroup(ask, true);
       const other = ask.repeat && ask.repeat !== "never" ? null : await linked(ask);
-      if (other) refuse(`That plan is there already, in the calendar ${other.calendar}.`);
+      if (other) refuse(`That event is there already, in the calendar ${other.calendar}.`);
       const said = await homeFor(cal).add(ask);
-      if (said.there && !said.same) refuse("There's a plan with that title and start already. Change that one, or give this one another title.");
+      if (said.there && !said.same) refuse("There's an event with that title and start already. Change that one, or give this one another title.");
       if (!said.there) rails.refresh();
       return said;
     }),
@@ -1132,7 +1132,7 @@ export default async function start(rails) {
     for (const [key, c] of calendars) {
       if (c.kind === "hours" ? new RegExp(`^${key.slice(0, 8)}-?\\d+$`).test(id) : read.get(key)?.plans?.some((p) => p.id === id)) return c.kind === "hours" ? `That's from the regular hours “${c.name}”. People change those on the frame, in Set up Calendar.` : `That's from the linked calendar “${c.name}”. It can only be changed in that calendar itself, not here.`;
     }
-    return (await sharedPlans()).some((p) => p.id === id) ? "That's from another module on the frame, and can't be changed here." : "There's no plan with that id. It may have been removed. Look for it with calendar_plans.";
+    return (await sharedPlans()).some((p) => p.id === id) ? "That's from another module on the frame, and can't be changed here." : "There's no event with that id. It may have been removed. Look for it with calendar_plans.";
   }
   /** Does something with each of a list, one after the other. One that can't be done doesn't stop the rest. */
   async function each(list, about, act) {
@@ -1175,7 +1175,7 @@ export default async function start(rails) {
         }),
         ...(found.length > out.length ? { left_out: found.length - out.length, tip: "Ask for fewer days, or search." } : {}),
         ...(hours.length ? { regular_hours: hours.map(({ c, h }) => ({ title: c.name, for: nameOf(all, c.group), weekdays: h.days.map((d) => WEEKDAYS[d]), from: h.from, to: h.to })) } : {}),
-        ...(out.some((p) => !cals.get(p.cal).change) ? { note: "Plans with can_change false can't be changed here, only in the calendar they come from." } : {}),
+        ...(out.some((p) => !cals.get(p.cal).change) ? { note: "Events with can_change false can't be changed here, only in the calendar they come from." } : {}),
         ...(late.length ? { may_be_old: late } : {}), ...(known.loading ? { still_reading: true } : {}),
         groups: all.map((g) => g.name),
       };

@@ -579,7 +579,7 @@ test("assistants get what can be done, and a reason for what can't", async (t) =
   assert.deepEqual((await m.act("plans", { for: "Everyone" })).plans, []);
   const changed = await m.act("change", { plans: [{ id: plans[0].id, title: "x" }, { id: plans[1].id, start: `${today(1)}T18:00` }, { id: "nope", title: "x" }] });
   assert.deepEqual(changed.changed.map((p) => p.start), [`${today(1)}T18:00`]);
-  assert.deepEqual(changed.problems.map((p) => /linked calendar “Work”|no plan with that id/.test(p.problem)), [true, true]);
+  assert.deepEqual(changed.problems.map((p) => /linked calendar “Work”|no event with that id/.test(p.problem)), [true, true]);
   const id = changed.changed[0].id;
   assert.equal((await m.act("remove", { ids: [id] })).removed[0].removed, "only this day");
   assert.equal(m.kept.size, 3);

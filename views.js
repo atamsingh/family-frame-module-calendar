@@ -923,7 +923,7 @@ function mountStandard(el, frame) {
     const { rows, look, style, parts } = made;
     box.replaceChildren(h("div", { class: `list ${look}${apart ? " days" : ""}`, style }, parts.map((column) => h("div", null, column.map(({ day: i, from, to, left }) => {
       const { day } = days[i];
-      return [from ? heading(day, data.today, apart, look.endsWith("lean")) : rows[i].head, rows[i].items.slice(from, to), left > 0 && h("button", { class: "item and", key: `m${day}`, onclick: () => page(day) }, to ? `and ${left} more` : `${left} plans`)];
+      return [from ? heading(day, data.today, apart, look.endsWith("lean")) : rows[i].head, rows[i].items.slice(from, to), left > 0 && h("button", { class: "item and", key: `m${day}`, onclick: () => page(day) }, to ? `and ${left} more` : `${left} events`)];
     })))));
     return { ...made, wide, tall };
   }
@@ -949,7 +949,7 @@ function mountStandard(el, frame) {
         return h("div", { class: "week" }, Array.from({ length: 7 }, (_, d) => {
           const day = monday + d, here = inOrder(named, day), missing = titles ? lanes.filter((l) => l.from <= d && l.to > d && !fits(l)).length : 0;
           const groups = [...new Set(here.flatMap((p) => p.groups))];
-          return h("button", { class: `cell${monthOf(day).m !== me.m ? " other" : ""}${day === data.today ? " today" : ""}`, key: `d${day}`, "aria-label": `${longDay(day, data.today)}, ${here.length ? `${here.length} plan${here.length > 1 ? "s" : ""}` : "nothing planned"}`, onclick: () => page(day) },
+          return h("button", { class: `cell${monthOf(day).m !== me.m ? " other" : ""}${day === data.today ? " today" : ""}`, key: `d${day}`, "aria-label": `${longDay(day, data.today)}, ${here.length ? `${here.length} event${here.length > 1 ? "s" : ""}` : "no events"}`, onclick: () => page(day) },
             h("span", { class: "n" }, String(new Date(day * 86_400_000).getUTCDate())), !titles && groups.length > 0 && dots(groups.slice(0, Math.max(2, Math.min(4, Math.floor(wide / 0.95))))), missing > 0 && h("span", { class: "plus" }, `+${missing}`));
         }), titles && h("div", { class: "lanes" }, lanes.filter(fits).map(({ plan: p, lane, from, to }) => {
           const bar = p.allDay || to - from > 1;
@@ -1031,7 +1031,7 @@ function mountStandard(el, frame) {
 
   function list(data, plans, room, letters, usual, most = letters) {
     const days = coming(data, plans, data.today + 22), any = days.some((d) => d.plans.length);
-    if (!any) { root.replaceChildren(bare(data.today, ["Nothing planned", "in the next three weeks"], () => frame.openFull())); return void (usual && fitBare(root, letters)); }
+    if (!any) { root.replaceChildren(bare(data.today, ["No events", "in the next three weeks"], () => frame.openFull())); return void (usual && fitBare(root, letters)); }
     const own = usual ? most.times(1, () => 0) : 1, header = room.tall / own >= 13, box = h("div"), least = between(1, Math.min(room.wide / 15, room.tall / 22), 1.4);
     const how = { most: 2.2, least, letters, atLeast: Math.max(1, own), usual: usual && usual.rows / own, time: usual?.time };
     setSize(root, frame, own);
@@ -1236,7 +1236,7 @@ function mountPage(el, frame) {
   const body = h("div", { class: "body" });
   const again = h("button", { class: "btn round", "aria-label": "Read the calendars again", title: "Read the calendars again", onclick: refresh }, icon("refresh"));
   const gear = h("button", { class: "btn round", "aria-label": "Set up calendars", title: "Set up calendars", onclick: () => frame.openSetup() }, icon("setup"));
-  const plus = h("button", { class: "btn add", "aria-label": "Add a plan", onclick: () => write() }, icon("add"), h("span", null, "Add a plan")), title = h("h1", null, "Calendar");
+  const plus = h("button", { class: "btn add", "aria-label": "Add an event", onclick: () => write() }, icon("add"), h("span", null, "Add an event")), title = h("h1", null, "Calendar");
   const page = h("div", { class: "page" }, h("div", { class: "top" }, h("button", { class: "btn round", "aria-label": "Back", onclick: back }, icon("back")), title, plus, again, gear), body);
   el.replaceChildren(h("style", null, BASE + BUTTONS + FIELDS + PAGE), page);
 
@@ -1387,7 +1387,7 @@ function mountPage(el, frame) {
     again();
 
     const form = h("form", { class: "body form", onsubmit: (e) => e.preventDefault() }, h("div", { class: "fields" },
-      h("div", { class: "what" }, w.id && w.was.repeat !== "never" && h("p", null, "This plan repeats, so all of its days change."), line("title", "What is it?", 120, { enterkeyhint: "done" }),
+      h("div", { class: "what" }, w.id && w.was.repeat !== "never" && h("p", null, "This event repeats, so all of its days change."), line("title", "What is it?", 120, { enterkeyhint: "done" }),
         h("fieldset", { class: "field" }, h("legend", null, "Who or what is it for?"), pills((groups ?? feed.data?.groups ?? []).map((g) => h("button", { class: "pill", type: "button", key: g.id, "aria-pressed": String(w.group === g.id), onclick: () => change({ group: g.id }) }, h("i", { class: "spot", style: { "--c": g.color } }), h("span", null, g.name)))))),
       h("div", { class: "when" }, h("label", { class: "check" }, h("input", { id: "whole", type: "checkbox", checked: w.whole, onchange: (e) => change({ whole: e.target.checked, ...(e.target.checked || minOf(w.toDay, w.to) >= minOf(w.fromDay, w.from) ? {} : { toDay: w.fromDay }) }) }), h("b", null, "All day")),
         field("from-day", w.whole ? "First day" : "Starts", h("div", { class: "times" }, input("from-day", "date", null, w.fromDay, (fromDay) => starts({ fromDay })), !w.whole && input("from-time", "time", "Starts at", w.from, (from) => starts({ from })))),
@@ -1431,7 +1431,7 @@ function mountPage(el, frame) {
         const { plan } = await frame.call(`plan?cal=${encodeURIComponent(part.cal)}&id=${encodeURIComponent(part.id)}`);
         if (gone) return;
         if (plan) return write(plan, part.cal);
-        at.trouble = "Someone has removed this plan.";
+        at.trouble = "Someone has removed this event.";
       } catch (e) { at.trouble = e.message; }
       void feed.load();
       feed.redraw();
@@ -1466,7 +1466,7 @@ function mountPage(el, frame) {
         data.groups.filter((g) => !g.past).map((g) => h("button", { class: "pill", key: `g${g.id}`, "aria-pressed": String(quiet.groups.has(g.id)), onclick: () => flip(quiet.groups, g.id) }, h("i", { class: "spot", style: { "--c": g.color } }), h("span", null, g.name))),
         data.calendars.length > 1 && h("button", { class: "pill", key: "each", "aria-expanded": String(each), onclick: () => { each = !each; feed.redraw(); } }, h("span", null, "Calendars"), icon("down"))),
       each && h("div", { class: "each" }, h("div", { class: "pills", role: "group", "aria-label": "Calendars" }, data.calendars.map((c) => h("button", { class: `pill${quiet.off.has(c.id) ? " off" : ""}`, key: `c${c.id}`, role: "switch", "aria-checked": String(!quiet.off.has(c.id)), onclick: () => flip(quiet.off, c.id) }, icon(quiet.off.has(c.id) ? "close" : "on"), !c.groups && h("i", { class: "spot", style: { "--c": data.groups.find((g) => g.id === c.group).color } }), h("span", null, c.name))))),
-      problem && h("p", { class: "late", role: "status" }, icon("late"), h("span", null, "Can't load your calendars right now, so plans may be missing. Trying again soon…")),
+      problem && h("p", { class: "late", role: "status" }, icon("late"), h("span", null, "Can't load your calendars right now, so events may be missing. Trying again soon…")),
       late.length > 0 && h("p", { class: "late" }, icon("late"), h("span", null, late.map((c) => (c.behind === true ? `${c.name} can't be read yet.` : `${c.name} hasn't been updated since ${sinceText(c.behind, data.today)}.`)).join(" "))));
   }
   const sinceText = (text, today) => { const min = toMin(text), day = dayOf(min); return `${day === today ? "" : `${day === today - 1 ? "yesterday" : longDay(day, today)}, `}${words.time(min)}`; };
@@ -1479,7 +1479,7 @@ function mountPage(el, frame) {
     const choosing = (d) => go({ day: d, month: monthOf(d).m === me.m ? at.month : null, plan: null });
     const cells = h("div", { class: "days7 cells" }, Array.from({ length: 42 }, (_, i) => {
       const d = start + i, here = marked.filter((p) => onDay(p, d)), groups = data.groups.filter((g) => here.some((p) => p.groups.includes(g)));
-      return h("button", { class: [monthOf(d).m !== me.m && "other", d === data.today && "today", d === day && "chosen"].filter(Boolean).join(" "), key: `d${d}`, "aria-current": d === data.today ? "date" : null, "aria-pressed": String(d === day), "aria-label": `${longDay(d, data.today)}, ${here.length ? `${here.length} plan${here.length > 1 ? "s" : ""}` : has(data, d) ? "nothing planned" : "not loaded yet"}`, onclick: () => choosing(d) },
+      return h("button", { class: [monthOf(d).m !== me.m && "other", d === data.today && "today", d === day && "chosen"].filter(Boolean).join(" "), key: `d${d}`, "aria-current": d === data.today ? "date" : null, "aria-pressed": String(d === day), "aria-label": `${longDay(d, data.today)}, ${here.length ? `${here.length} event${here.length > 1 ? "s" : ""}` : has(data, d) ? "no events" : "not loaded yet"}`, onclick: () => choosing(d) },
         h("span", { class: "n" }, String(new Date(d * 86_400_000).getUTCDate())), dots(groups.slice(0, 5)));
     }));
     cells.addEventListener("keydown", (e) => {
@@ -1504,12 +1504,12 @@ function mountPage(el, frame) {
     const [from, to] = range(data.today), away = day < from || day >= to;
     return h("section", { class: "plans" },
       h("header", null, h("h2", null, dayName(day, data.today), near && h("small", null, longDay(day, data.today))), h("button", { class: "btn", key: "columns", onclick: () => go({ mode: "columns", day }) }, "Show in calendar")),
-      h("div", { class: "rows" }, away ? h("p", null, "Tap a day to see its plans.") : mine.length ? mine.map((p) => {
+      h("div", { class: "rows" }, away ? h("p", null, "Tap a day to see its events.") : mine.length ? mine.map((p) => {
         const open = at.plan === p.key;
         return h("div", { class: `plan${day === data.today && !p.allDay && p.to <= now && p.from < now ? " over" : ""}` },
           h("button", { key: `p${p.key}`, "aria-expanded": String(open), onclick: () => { at.plan = at.reveal = open ? null : p.key; at.sure = at.trouble = null; feed.redraw(); } }, h("span", { class: "t" }, words.on(p, day)), dots(p.groups), h("b", null, titleOf(p)), h("span", { class: "w" }, names(p.groups)), icon("down")),
           open && told(data, p, false));
-      }) : h("p", null, has(data, day) ? "Nothing planned." : problem ? "Can't load this day's plans." : "")));
+      }) : h("p", null, has(data, day) ? "No events." : problem ? "Can't load this day's events." : "")));
   }
 
   function drawColumns(data, plans) {
@@ -1538,7 +1538,7 @@ function mountPage(el, frame) {
 
   function draw(data, problem) {
     const form = !!(at.writing && writing);
-    title.replaceChildren(!form ? "Calendar" : writing.id ? "Change this plan" : "Add a plan");
+    title.replaceChildren(!form ? "Calendar" : writing.id ? "Change this event" : "Add an event");
     plus.hidden = again.hidden = form;
     gear.hidden = form || !maySetUp(frame);
     // What someone is typing in stays as it is, whatever happens to the wall.
@@ -1547,7 +1547,7 @@ function mountPage(el, frame) {
     if (say) {
       body.className = "";
       const none = data && !data.any, may = maySetUp(frame);
-      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add the private link of a calendar, from Google, Apple, Outlook or another one." : "Someone who signs in can add your calendars."} Or start with a plan of your own: press Add a plan.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
+      return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add the private link of a calendar, from Google, Apple, Outlook or another one." : "Someone who signs in can add your calendars."} Or start with an event of your own: press Add an event.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
     }
     // A day in another month than the answer we have: its plans are on their way.
     const plans = choose(data.plans, seen), scroll = body.querySelector(".rows")?.scrollTop ?? 0, low = body.querySelector(".foot")?.scrollTop ?? 0;
@@ -1636,7 +1636,7 @@ function mountSetup(el, frame) {
     if (draft) draft.bad = trouble; else say(trouble, false);
     draw();
   }
-  const found = ({ found: n, skipped }) => `${n ? `${n} plan${n > 1 ? "s" : ""} found.` : "The link works, but there are no plans in the coming year."}${skipped ? ` ${skipped} couldn't be read completely.` : ""}`;
+  const found = ({ found: n, skipped }) => `${n ? `${n} event${n > 1 ? "s" : ""} found.` : "The link works, but there are no events in the coming year."}${skipped ? ` ${skipped} couldn't be read completely.` : ""}`;
 
   function drawList() {
     const group = (id) => known.groups.find((g) => g.id === id), own = known.groups.filter((g) => g.id.startsWith("own:"));
@@ -1647,13 +1647,13 @@ function mountSetup(el, frame) {
       if (c.left) return ["It was for someone who isn't in the family any more. Choose who it's for.", true];
       if (c.kind === "hours") return [`${forWhom(g)}. ${daysText(c.days)}, ${words.range(hm(c.from), hm(c.to) + (hm(c.to) <= hm(c.from) ? DAY : 0))}`];
       if (c.problem) return [`${c.problem}${c.since ? ` Last read ${lastRead(toMin(c.since))}.` : ""}`, true];
-      return [`${forWhom(g)}. ${c.found === null ? "Reading it now…" : `${c.found} plan${c.found === 1 ? "" : "s"}`}${c.titles ? "" : ", shown as Busy"}${c.counts ? "" : ", not in the compact view"}${c.skipped ? `. ${c.skipped} couldn't be read completely` : ""}`];
+      return [`${forWhom(g)}. ${c.found === null ? "Reading it now…" : `${c.found} event${c.found === 1 ? "" : "s"}`}${c.titles ? "" : ", shown as Busy"}${c.counts ? "" : ", not in the compact view"}${c.skipped ? `. ${c.skipped} couldn't be read completely` : ""}`];
     };
     const entry = (color, name, [text, bad] = [], act) => h("button", { class: "entry", onclick: act }, h("i", { class: "spot", style: { "--c": color } }), h("span", null, h("b", null, name), text && h("small", { class: bad ? "bad" : "" }, text)), icon("next"));
     const links = known.calendars.filter((c) => c.kind === "link"), hours = known.calendars.filter((c) => c.kind === "hours");
     box.replaceChildren(
       news ? h("p", { class: news.good ? "good" : "bad", role: "status" }, news.text) : "",
-      h("section", { class: "stack" }, h("h2", null, "Calendars"), links.length ? h("div", null, links.map((c) => entry(group(c.group).color, c.name, about(c), () => open("calendar", { ...c })))) : h("p", { class: "dim" }, "Add a calendar with its private link. Your frame only reads it, and never shows the link again. Plans can also be kept on the frame itself: on the full page, press Add a plan."),
+      h("section", { class: "stack" }, h("h2", null, "Calendars"), links.length ? h("div", null, links.map((c) => entry(group(c.group).color, c.name, about(c), () => open("calendar", { ...c })))) : h("p", { class: "dim" }, "Add a calendar with its private link. Your frame only reads it, and never shows the link again. Events can also be kept on the frame itself: on the full page, press Add an event."),
         h("div", { class: "acts" }, h("button", { class: "btn main", onclick: () => open("calendar", { name: "", group: null, titles: true, counts: true }) }, icon("add"), "Add a calendar"), links.length > 0 && h("button", { class: "btn far", onclick: () => frame.close() }, "Done"))),
       h("section", { class: "stack" }, h("h2", null, "Regular hours"), hours.length ? h("div", null, hours.map((c) => entry(group(c.group).color, c.name, about(c), () => open("hours", { ...c })))) : h("p", { class: "dim" }, "For what's the same every week, like work from Monday to Friday. No link needed."),
         h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => open("hours", { name: "", group: null, counts: true, days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" }) }, icon("add"), "Add regular hours"))),
@@ -1687,7 +1687,7 @@ function mountSetup(el, frame) {
     if (d.kind === "group") {
       inside = [h("h2", null, d.id ? "Change this group" : "A new group"), nameField("Name", "School", 30),
         h("fieldset", { class: "field" }, h("legend", null, "Colour"), h("div", { class: "pick" }, known.colors.map((c, i) => h("button", { class: "color", type: "button", key: c, style: { "--c": c }, "aria-label": `Colour ${i + 1}`, "aria-pressed": String(d.color === c), onclick: () => { keep({ color: c }); draw(); } })))),
-        bad(), actions(() => send("group", { id: d.id, name: d.name, color: d.color }, ({ id }) => { if (d.under) d.under.group = id; else say("Saved."); const next = d.under; draft = null; if (next) { draft = next; draft.left = false; } renew(); }), { ask: "Its calendars and plans stay, and move to Everyone.", act: () => send("remove-group", { id: d.id }, () => { say(`${d.name} is gone.`); shut(); }) })];
+        bad(), actions(() => send("group", { id: d.id, name: d.name, color: d.color }, ({ id }) => { if (d.under) d.under.group = id; else say("Saved."); const next = d.under; draft = null; if (next) { draft = next; draft.left = false; } renew(); }), { ask: "Its calendars and events stay, and move to Everyone.", act: () => send("remove-group", { id: d.id }, () => { say(`${d.name} is gone.`); shut(); }) })];
     } else if (d.kind === "hours") {
       const save = () => (!d.group || d.left ? sayBad("Choose who or what it's for.") : send("calendar", { id: d.id, kind: "hours", name: d.name, group: d.group, counts: d.counts, days: d.days, from: d.from, to: d.to }, () => { say("Saved."); shut(); }));
       inside = [h("h2", null, d.id ? "Change these hours" : "Regular hours"), nameField("Title", "Work", 60),
@@ -1705,8 +1705,8 @@ function mountSetup(el, frame) {
         : h("div", { class: "field" }, h("label", { for: "link" }, "Private link"), h("input", { id: "link", type: "text", inputmode: "url", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", maxlength: "4000", placeholder: "https:// or webcal://", value: typed, oninput: (e) => { typed = e.target.value; keep({ pasted: !!typed }); } }),
           h("small", null, d.pasted && !typed && !sending ? "Paste the link again. It isn't kept while you're away from this page." : "Anyone with this link can read the calendar, so it's stored encrypted and never shown again."));
       inside = [h("h2", null, d.id ? "Change this calendar" : "Add a calendar"), nameField("Name", "Work", 60), link, helpWithLinks(), groupField(),
-        check("titles", "Show what the plans are", "Turn it off to show only “Busy”. Then titles, places and notes are never sent to a screen."), check("counts", "Counts as busy in the compact view", "Turn it off for holidays, birthdays and the like."),
-        bad(), actions(save, remove("Its plans go from every screen, and your frame forgets the link. The calendar itself stays as it is."))];
+        check("titles", "Show what the events are", "Turn it off to show only “Busy”. Then titles, places and notes are never sent to a screen."), check("counts", "Counts as busy in the compact view", "Turn it off for holidays, birthdays and the like."),
+        bad(), actions(save, remove("Its events go from every screen, and your frame forgets the link. The calendar itself stays as it is."))];
       if (sending) inside.splice(-1, 0, h("p", { class: "dim", role: "status" }, "Reading the calendar. This can take half a minute."));
     }
     const help = box.querySelector("details")?.open;

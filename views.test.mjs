@@ -242,7 +242,7 @@ async function show(t, view, known = { calendars: [] }, more = {}) {
 test("setting up opens to the list, without a title or a way back of its own", async (t) => {
   const { el, titles, button, did, press } = await show(t, "setup", { calendars: [link] });
   assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
-  assert.match(el.textContent, /Sam's workFor Sam\. 12 plans/);
+  assert.match(el.textContent, /Sam's workFor Sam\. 12 events/);
   assert.equal(button("Back"), undefined);
   press("Done");
   assert.deepEqual(did, ["close"]);
@@ -270,9 +270,9 @@ test("where nobody may set up, nothing leads there, and it says who can", async 
     assert.deepEqual(did, ["full"], view); // plans can still be added there
   }
   const empty = await show(t, "page", undefined, { maySetUp: false });
-  assert.match(empty.el.textContent, /Someone who signs in can add your calendars\. Or start with a plan of your own/);
+  assert.match(empty.el.textContent, /Someone who signs in can add your calendars\. Or start with an event of your own/);
   assert.equal(empty.button("Add a calendar"), undefined);
-  assert.ok(empty.button("Add a plan"));
+  assert.ok(empty.button("Add an event"));
   for (const [maySetUp, hidden] of [[false, true], [true, false], [undefined, false]]) {
     const { button } = await show(t, "page", { calendars: [link] }, { maySetUp });
     assert.deepEqual([button("Set up calendars").hidden, button("Read the calendars again").hidden], [hidden, false], String(maySetUp));
@@ -355,7 +355,7 @@ test("a group made from inside a form comes back to it", async (t) => {
   press("Save");
   await soon();
   assert.deepEqual(sent.map((s) => [s.path, s.body.name, s.body.group]), [["group", "School", undefined], ["calendar", "Work", "new"]]);
-  assert.match(el.textContent, /Work: 3 plans found\./);
+  assert.match(el.textContent, /Work: 3 events found\./);
 });
 
 test("when the frame can't be reached it says so, and what's half typed comes back later", async (t) => {
@@ -405,7 +405,7 @@ test("coming back while it's still saving shows that, and then the list", async 
   assert.doesNotMatch(el.textContent, /Paste the link again/);
   await done();
   assert.deepEqual(titles(), ["Calendars", "Regular hours", "Groups"]);
-  assert.match(el.textContent, /Work: 12 plans found\./);
+  assert.match(el.textContent, /Work: 12 events found\./);
 });
 
 test("when saving goes wrong after someone left, the form is there with what went wrong", async (t) => {
@@ -460,10 +460,10 @@ async function showPage(t, plans, { answers = {}, one = {}, anew = false } = {})
 
 test("adding a plan starts from the chosen day, and says what's missing", async (t) => {
   const { el, press, type, sent, titles, bad, value } = await showPage(t, []);
-  press("Thursday, January 14, nothing planned");
-  press("Add a plan");
+  press("Thursday, January 14, no events");
+  press("Add an event");
   await soon();
-  assert.equal(titles()[0], "Add a plan");
+  assert.equal(titles()[0], "Add an event");
   assert.equal(value("from-day"), "2027-01-14");
   assert.match(el.textContent, /doesn't go to anyone's Google or Apple calendar/);
   press("Save");
@@ -485,17 +485,17 @@ test("adding a plan starts from the chosen day, and says what's missing", async 
 
 test("a half-written plan is there again, until Cancel", async (t) => {
   const first = await showPage(t, []);
-  first.press("Add a plan");
+  first.press("Add an event");
   await soon();
   first.type("title", "Swimming");
   first.away(); // like a screen that's turned
   const { press, value, titles } = await showPage(t, [], { anew: true });
-  assert.deepEqual([titles()[0], value("title")], ["Add a plan", "Swimming"]);
+  assert.deepEqual([titles()[0], value("title")], ["Add an event", "Swimming"]);
   press("Back");
-  press("Add a plan");
+  press("Add an event");
   assert.equal(value("title"), "Swimming");
   press("Cancel");
-  press("Add a plan");
+  press("Add an event");
   assert.equal(value("title"), "");
   press("Cancel");
 });
@@ -505,7 +505,7 @@ test("changing a plan sends only what's different", async (t) => {
   press("Cake");
   press("Change");
   await soon();
-  assert.equal(titles()[0], "Change this plan");
+  assert.equal(titles()[0], "Change this event");
   type("title", "Big cake");
   press("Save");
   await soon();
@@ -513,21 +513,21 @@ test("changing a plan sends only what's different", async (t) => {
 });
 
 test("when it can't be saved, the form stays and says why", async (t) => {
-  const { press, type, bad, value } = await showPage(t, [cake], { answers: { "change-plan": () => new Error("Someone has removed this plan.") } });
+  const { press, type, bad, value } = await showPage(t, [cake], { answers: { "change-plan": () => new Error("Someone has removed this event.") } });
   press("Cake");
   press("Change");
   await soon();
   type("title", "Big cake");
   press("Save");
   await soon();
-  assert.deepEqual([bad(), value("title")], ["Someone has removed this plan.", "Big cake"]);
+  assert.deepEqual([bad(), value("title")], ["Someone has removed this event.", "Big cake"]);
   press("Cancel");
 });
 
 test("a plan saved after someone left doesn't leave its form behind", async (t) => {
   let done;
   const { press, type, away } = await showPage(t, [cake], { answers: { "add-plan": () => new Promise((ok) => { done = ok; }) } });
-  press("Add a plan");
+  press("Add an event");
   await soon();
   type("title", "Swimming");
   press("Sam");
@@ -538,7 +538,7 @@ test("a plan saved after someone left doesn't leave its form behind", async (t) 
   done({ ok: true, plan: { ...cake, id: "new" } });
   await soon();
   const next = await showPage(t, [cake]);
-  next.press("Add a plan");
+  next.press("Add an event");
   assert.equal(next.value("title"), "");
   next.press("Cancel");
 });
