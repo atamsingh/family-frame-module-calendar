@@ -1,16 +1,17 @@
-// The server half: keeps the list of calendars, reads them again every quarter of an hour, and gives each view only the
-// days it shows.
+// The server half: keeps the list of calendars, reads them again every quarter of an hour (Google's every minute and a half while
+// someone's screen is on), and gives each view only the days it shows. What people see is called an event. In here and in what's
+// saved it's a plan, as it has been from the start.
 //
-// Two things must never leave this file: a calendar's link, and the title of a plan in a calendar that only shows "Busy".
-// So links live in `rails.secrets` and in the request that uses them, and hidden titles are dropped while reading,
+// Three things must never leave this file: a calendar's link, Google's key, and the title of a plan that only shows "Busy".
+// So links and the key live in `rails.secrets` and in the request that uses them, and hidden titles are dropped while reading,
 // before anything keeps them.
 //
-// Plans from links are only in memory: they can be read again, and writing them down would keep a free database awake. Plans
+// Plans from links and from Google are only in memory: they can be read again, and writing them down would keep a free database awake. Plans
 // people add here are in the store.
 //
 // At the bottom of this file is rrule.js 2.8.1, unchanged, which works out repeating plans. It's in here because a module's
 // server half is one file. Its licence (BSD) is there too.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createPrivateKey, createSign, randomBytes, randomUUID } from "node:crypto";
 import dns from "node:dns";
 import https from "node:https";
 import net from "node:net";
@@ -20,13 +21,15 @@ import { createGunzip, gzipSync } from "node:zlib";
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const EVERY = 15 * MINUTE; // how often a calendar is read again
 const TIRED = HOUR; // and one that has failed five times in a row
+const GOOGLE_EVERY = 95_000; // one in Google, while a screen is on. Asking what's new there is small
+const WATCHED = 10 * MINUTE; // how long a screen counts as on after it was last heard from
 const STALE = 20 * MINUTE; // older than this when a view asks: the computer slept, so catch up
 const PATIENCE = 8_000; // how long a view waits for calendars that haven't been read since the start
 const BACK = 62, AHEAD = 400; // the days we keep, about 2 months back and 13 ahead
 const LONGEST_RANGE = 70; // days a view may ask for at once
 const MOST = { calendars: 40, groups: 20, bytes: 10_000_000, redirects: 5, plans: 6000, each: 1000, steps: 60_000 };
 const LOOK = { days: 370, plans: 200 }; // for an assistant, at once
-const TIME = { download: 30_000, read: 15_000, rules: 8_000 };
+const TIME = { download: 30_000, read: 15_000, rules: 8_000, google: 12_000, all: 45_000 };
 
 /** For groups people make. All are dark enough for white text. */
 const COLORS = ["#1f6fb2", "#0f766e", "#3f7a2c", "#8a6100", "#b45309", "#b42318", "#b02a6b", "#7c3aa6", "#4f4fc4", "#5b6470"];
@@ -48,6 +51,16 @@ const WORDS = {
   large: "That calendar is too big. There's room for 10 MB.",
   heavy: "That calendar has repeating events that take too long to work out.",
   lost: "The link can't be opened any more, because the frame's own secret has changed. Paste it again.",
+  "g-key": "Google doesn't accept the key. It may have been deleted or switched off. Make a new one with step 4 of the guide.",
+  "g-clock": "The clock of the computer your frame runs on is wrong, so Google doesn't accept the key. Set that clock, then try again.",
+  "g-off": "Google Calendar isn't switched on for the frame's account yet. That's step 2 of the guide. If you did it just now, wait a few minutes and try again.",
+  "g-none": "There's no Google key any more, so this calendar isn't updated.",
+  "g-lost": "The Google key can't be opened, because the frame's own secret has changed. Add the key file again.",
+  "g-missing": "This calendar isn't shared with the frame. Share it with the frame's address in Google, then try again.",
+  "g-forbidden": "Google doesn't let the frame see what's in this calendar. In Google, choose “Make changes and see event details” for the frame's address.",
+  "g-busy": "Google is getting too many questions at once. Try again in a minute.",
+  "g-away": "Google can't be reached right now. Try again in a bit.",
+  "g-strange": "Google didn't accept that.",
 };
 
 export class Problem extends Error {
@@ -500,6 +513,192 @@ export async function download(link, { etag, modified, signal } = {}) {
   }
 }
 
+// ---- Google ------------------------------------------------------------------------------------------------------------
+// The frame has a robot account at Google, with a key that someone made for it. People share calendars with its address. Only
+// these two addresses are ever asked anything, whatever a key file says, and none of Google's own words get to people or logs:
+// they can have a calendar's address in them.
+
+const TOKENS = "https://oauth2.googleapis.com/token", GOOGLE = "https://www.googleapis.com/calendar/v3/";
+const SCOPES = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist";
+/** The roles that may change events. The last one can't see what private ones are. */
+const WRITERS = new Set(["owner", "writer", "writerWithoutPrivateAccess"]);
+const KEY = "google"; // what the key is called in `rails.secrets`, and its address in the store
+
+/** What we keep of a key file. Everything else in it is left where it was, above all its addresses. */
+export function keyFrom(text) {
+  let file = null;
+  try { file = JSON.parse(String(text ?? "").slice(0, 20_000)); } catch { /* Not JSON. */ }
+  if (!file || typeof file !== "object") refuse("That isn't a key file. It's the file that Google downloaded in step 4 of the guide, and its name ends in .json.");
+  if (file.installed || file.web) refuse("That's a file for signing in, not a key. Follow step 3 and 4 of the guide: the key belongs to a service account.");
+  const { client_email: email, private_key: secret, private_key_id: id } = file;
+  if (typeof email !== "string" || !/^[\w.+-]{1,100}@[\w.-]{1,150}\.gserviceaccount\.com$/i.test(email) || typeof secret !== "string") refuse("That file isn't the key of a service account. Make one with step 4 of the guide, and choose JSON.");
+  let key = null;
+  try { key = createPrivateKey(secret); } catch { /* Said below, without anything of it. */ }
+  if (key?.asymmetricKeyType !== "rsa" || secret.length > 4500) refuse("The key in that file is damaged. Make a new one with step 4 of the guide.");
+  return { client_email: email, private_key: secret, ...(typeof id === "string" && /^[\w-]{1,100}$/.test(id) ? { private_key_id: id } : {}) };
+}
+
+/** A calendar's address, from what people paste: the address itself, or one of Google's links that has it in it. */
+export function addressFrom(text) {
+  let t = typeof text === "string" ? text.trim().replace(/^mailto:/i, "") : "";
+  try {
+    const url = new URL(t), cid = url.searchParams.get("cid");
+    if (/(^|\.)google\.com$/.test(url.hostname)) t = url.searchParams.get("src") ?? (cid ? (cid.includes("@") ? cid : Buffer.from(cid, "base64").toString()) : decodeURIComponent(/\/ical\/([^/]+)\//.exec(url.pathname)?.[1] ?? ""));
+  } catch { /* Not a link, as it should be. */ }
+  return /^[^\s@/\\<>"]{1,200}@[\w.-]{3,100}$/.test(t) ? t : null;
+}
+
+/** One question. Never follows anything to another address, and gives up on what's slow or too large. */
+async function askGoogle(address, { method, headers = {}, body, agent, signal }, again = true) {
+  const until = AbortSignal.any([AbortSignal.timeout(TIME.google), signal]);
+  let answer, closed = false;
+  try {
+    answer = await new Promise((ok, no) => {
+      const request = https.request(new URL(address), { method, agent, signal: until, headers: { accept: "application/json", "accept-encoding": "gzip", "user-agent": "Family Frame calendar (gzip)", ...headers, ...(body === undefined ? {} : { "content-length": Buffer.byteLength(body) }) } }, ok);
+      // A connection that was kept open and just closed: nothing was heard, so on a new one it's asked again.
+      request.on("error", (error) => { closed = request.reusedSocket && error.code === "ECONNRESET"; no(error); });
+      request.end(body);
+    });
+    const pieces = [];
+    let size = 0, from = answer;
+    if (answer.headers["content-encoding"] === "gzip") { const unzip = createGunzip(); answer.on("error", (e) => unzip.destroy(e)); from = answer.pipe(unzip); }
+    for await (const piece of from) { if ((size += piece.length) > MOST.bytes) throw new Problem("g-away"); pieces.push(piece); }
+    let said = null;
+    try { said = JSON.parse(Buffer.concat(pieces).toString("utf8")); } catch { /* A page with an error, or nothing at all. */ }
+    return { status: answer.statusCode, said, date: Date.parse(answer.headers.date ?? "") };
+  } catch {
+    answer?.destroy();
+    if (closed && again) return askGoogle(address, { method, headers, body, agent, signal }, false);
+    throw new Problem("g-away"); // whatever it was: the error has the address in it
+  }
+}
+/** What an answer that isn't good means for us. */
+function troubleIn({ status, said }) {
+  const e = said?.error, why = [...(Array.isArray(e?.errors) ? e.errors : []), ...(Array.isArray(e?.details) ? e.details : [])].map((x) => String(x?.reason));
+  const is = (...some) => some.some((x) => why.includes(x));
+  if (status === 401) return "g-key";
+  if (status === 429 || (status === 403 && is("rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "dailyLimitExceeded", "RATE_LIMIT_EXCEEDED"))) return "g-busy";
+  if (status === 403) return is("accessNotConfigured", "SERVICE_DISABLED") ? "g-off" : is("forbiddenForNonOrganizer") ? "g-guest" : "g-forbidden";
+  return { 400: "g-strange", 404: "g-missing", 409: "g-there", 410: "g-gone", 412: "g-changed" }[status] ?? "g-away";
+}
+
+/** Google with one key. The key stays in here, and what comes out is an answer or a Problem. */
+function connect({ client_email: email, private_key: secret, private_key_id: kid }, signal) {
+  const agent = new https.Agent({ keepAlive: true, maxSockets: 4 }), key = createPrivateKey(secret);
+  let token = null, getting = null;
+  async function newToken() {
+    const now = Math.floor(Date.now() / 1000), part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const claim = `${part({ alg: "RS256", typ: "JWT", ...(kid ? { kid } : {}) })}.${part({ iss: email, scope: SCOPES, aud: TOKENS, iat: now, exp: now + 3600 })}`;
+    const body = new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${claim}.${createSign("RSA-SHA256").update(claim).sign(key, "base64url")}` }).toString();
+    const { status, said, date } = await askGoogle(TOKENS, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, agent, signal });
+    if (status === 200 && typeof said?.access_token === "string") return { text: said.access_token, until: Date.now() + (Math.min(Number(said.expires_in) || 0, 3600) - 120) * 1000 };
+    if (status !== 400 && status !== 401 && status !== 403) throw new Problem("g-away");
+    throw new Problem(Math.abs(date - Date.now()) > 4 * MINUTE ? "g-clock" : "g-key");
+  }
+  const tokenNow = () => (token && token.until > Date.now() ? token : (getting ??= newToken().then((t) => (token = t)).finally(() => { getting = null; })));
+  return {
+    email,
+    async ask(method, path, { query, body, match } = {}) {
+      for (let tries = 0; ; tries++) {
+        const mine = await tokenNow();
+        const got = await askGoogle(`${GOOGLE}${path}${query ? `?${new URLSearchParams(query)}` : ""}`, { method, agent, signal, headers: { authorization: `Bearer ${mine.text}`, ...(body ? { "content-type": "application/json" } : {}), ...(match ? { "if-match": match } : {}) }, body: body && JSON.stringify(body) });
+        if (got.status >= 200 && got.status < 300) return got.said ?? {};
+        if (got.status === 401 && !tries) { if (token === mine) token = null; continue; }
+        const code = troubleIn(got);
+        // Only what surely wasn't done is asked again: a change that got lost is looked up instead.
+        if (tries < 2 && (code === "g-busy" || (code === "g-away" && method === "GET" && got.status >= 500))) { await new Promise((ok) => setTimeout(ok, 300 * 3 ** tries + Math.random() * 200)); continue; }
+        throw new Problem(code);
+      }
+    },
+    stop: () => agent.destroy(),
+  };
+}
+const inCalendar = (address, ...more) => ["calendars", address, "events", ...more].map(encodeURIComponent).join("/");
+
+/** What we ask for. Of a calendar that only shows "Busy", the titles aren't even asked. */
+const fieldsOf = (titles) => `id,etag,status,start,end,recurringEventId,originalStartTime,transparency,visibility,eventType,locked,guestsCanModify,organizer(self)${titles ? ",summary,location,description" : ""}`;
+const isPrivate = (e) => e.visibility === "private" || e.visibility === "confidential";
+/** Why an event can't be changed from here, or null. */
+function fixedIn(e, hidden) {
+  if (hidden) return "private";
+  if (e.organizer?.self === false && !e.guestsCanModify) return "guest";
+  return e.locked || (e.eventType && e.eventType !== "default") ? "kind" : null;
+}
+/** One of Google's events as a plan, or null for what isn't one. */
+function planIn(e, { titles, role }, name) {
+  const whole = !!e?.start?.date, start = whole ? toDay(e.start.date) : Date.parse(e?.start?.dateTime), end = whole ? toDay(e.end?.date) : Date.parse(e?.end?.dateTime);
+  if (!e?.id || start === null || Number.isNaN(start) || e.eventType === "workingLocation") return null;
+  // Someone who may not see a private one gets it without a title.
+  const hidden = !titles || isPrivate(e) || role === "freeBusyReader" || (e.summary === undefined && role !== "writer" && role !== "owner");
+  const said = hidden ? { title: null, place: null, notes: null } : { title: plain(e.summary, 200).replace(/\n/g, " ") || "No title", place: plain(e.location, 200).replace(/\n+/g, ", ") || null, notes: plain(e.description, 1000) || null };
+  const day = e.originalStartTime ?? {}, parent = e.recurringEventId ?? null;
+  return {
+    id: parent ? `${name(parent)}.${name(e.id)}` : name(e.id), event: e.id, parent, rid: parent && (day.date ?? day.dateTime ?? ""), etag: e.etag, ...said, free: e.transparency === "transparent", repeats: !!parent, fixed: fixedIn(e, hidden),
+    ...(whole ? { allDay: true, start: dayText(start), end: dayText(Math.max(start + 1, end || 0)) } : { allDay: false, start, end: Math.max(start, end || start) }),
+  };
+}
+
+const CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+/** Whether two zones have the same clock these years. Then a day of the week in one is the same day in the other. */
+function sameClock(a, b) {
+  if (a === b) return true;
+  if (!a || !isZone(a)) return false;
+  for (let i = 0, at = Date.now() - 365 * DAY; i < 60; i++, at += 15 * DAY) if (offsetAt(a, at) !== offsetAt(b, at)) return false;
+  return true;
+}
+/** How a series repeats, in the words this frame has for it, or null when it hasn't any. `start` is its first day. */
+export function repeatFrom(lines, start, timezone) {
+  const [, text] = lines.length === 1 ? (/^RRULE:([A-Z]+=[^;]+(?:;[A-Z]+=[^;]+)*);?$/i.exec(lines[0].trim()) ?? []) : [];
+  if (!text) return null;
+  const { FREQ: freq, INTERVAL: every = "1", WKST: week = "MO", UNTIL: until, ...rest } = Object.fromEntries(text.toUpperCase().split(";").map((p) => p.split("=")));
+  const { date } = monthOf(start.day), month = (monthOf(start.day).months % 12) + 1, only = (...names) => Object.keys(rest).every((k) => names.includes(k)), same = (k, n) => rest[k] === undefined || rest[k] === String(n);
+  const out = {};
+  if (freq === "WEEKLY" && (every === "1" || every === "2") && only("BYDAY")) {
+    const days = rest.BYDAY ? rest.BYDAY.split(",").map((d) => CODES.indexOf(d)) : [weekday(start.day)];
+    if (days.includes(-1) || !days.includes(weekday(start.day))) return null;
+    // Which days are in the same week depends on what day a week begins.
+    if (every === "2" && week !== "MO" && days.length > 1 && (week !== "SU" || days.includes(0))) return null;
+    Object.assign(out, { repeat: every === "1" ? "weekly" : "every 2 weeks", weekdays: [...new Set(days)].sort() });
+  } else if (every !== "1") return null;
+  else if (freq === "DAILY" && only()) out.repeat = "daily";
+  else if (freq === "MONTHLY" && only("BYMONTHDAY") && same("BYMONTHDAY", date)) out.repeat = "monthly";
+  else if (freq === "YEARLY" && only("BYMONTHDAY", "BYMONTH") && same("BYMONTHDAY", date) && same("BYMONTH", month)) out.repeat = "yearly";
+  else return null;
+  if (until) {
+    const end = timeOf(until);
+    if (!end) return null;
+    const wall = end.utc ? wallAt(timezone, end.wall) : end.wall, last = dayOf(wall);
+    // Its last day is the day before when it ends earlier than it starts.
+    out.until = dayText(end.date || start.min === null || wall - last * DAY >= start.min * MINUTE ? last : last - 1);
+  }
+  return out;
+}
+/** The same the other way around, for Google. */
+export function repeatTo({ start, repeat, weekdays, until }, timezone) {
+  const [freq, every] = { daily: ["DAILY"], weekly: ["WEEKLY"], "every 2 weeks": ["WEEKLY", 2], monthly: ["MONTHLY"], yearly: ["YEARLY"] }[repeat];
+  const last = until && (whenOf(start).min === null ? until.replaceAll("-", "") : `${new Date(momentOf((toDay(until) + 1) * DAY, (m) => offsetAt(timezone, m)) - 1000).toISOString().replace(/[-:]|\.\d+/g, "")}`);
+  return `RRULE:FREQ=${freq}${every ? `;INTERVAL=${every};WKST=MO` : ""}${WEEKLY.has(repeat) ? `;BYDAY=${weekdays.map((d) => CODES[d]).join(",")}` : ""}${last ? `;UNTIL=${last}` : ""}`;
+}
+/** A time of ours for Google. In words that also take away the other kind, when an event becomes a whole day or stops being one. */
+function timeTo(text, timezone, zone, add = 0) {
+  const { day, min } = whenOf(text);
+  if (min === null) return { date: dayText(day + add), dateTime: null, timeZone: null };
+  const at = momentOf((day * 1440 + min) * MINUTE, (m) => offsetAt(timezone, m)), ahead = offsetAt(zone, at), m = Math.abs(ahead) / MINUTE;
+  return { date: null, dateTime: `${wallText(at + ahead)}:00${ahead < 0 ? "-" : "+"}${pad(Math.floor(m / 60))}:${pad(Math.floor(m % 60))}`, timeZone: zone };
+}
+const withoutNulls = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+
+/** One of Google's events the way the form has it: `makePlan` and Google then speak about the same thing. */
+function shapeOf(e, timezone, group) {
+  const whole = !!e.start.date, wall = (t) => wallText(wallAt(timezone, Math.floor(Date.parse(t) / MINUTE) * MINUTE));
+  const start = whole ? e.start.date : wall(e.start.dateTime), end = whole ? dayText(Math.max(toDay(e.start.date), toDay(e.end.date) - 1)) : wall(e.end.dateTime);
+  const lines = e.recurrence?.length ? e.recurrence : null, how = lines && (whole || sameClock(e.start.timeZone, timezone)) ? repeatFrom(lines, whenOf(start), timezone) : null;
+  const raw = String(e.description ?? ""), notes = plain(raw, ROOM.notes), flat = (t) => t.replace(/\s+/g, " ").trim();
+  const plan = { title: plain(e.summary, 200).replace(/\n/g, " ") || "No title", group, start, end, ...(how ?? {}) };
+  const place = plain(e.location, 200).replace(/\n+/g, ", ");
+  return { plan: { ...plan, ...(place ? { place } : {}), ...(notes ? { notes } : {}) }, own: !!lines && !how, notesStay: flat(raw) !== flat(notes), guests: !!e.attendees?.some((a) => !a.self) };
+}
+
 // ---- Plans kept on the frame -------------------------------------------------------------------------------------------
 // Each is one small thing in the store, as `plan:<id>`:
 //   { title, group, start, end, place, notes, repeat, weekdays, until, skip, added }
@@ -650,16 +849,28 @@ const clock = (value) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(value ?? "") ? value 
 const minutes = (value) => value.slice(0, 2) * 60 + +value.slice(3);
 
 export default async function start(rails) {
-  /** What people set up, by id. In the store as `calendar:<id>`; the link of one is in `rails.secrets` under its id. */
+  /**
+   * What people set up, by id. In the store as `calendar:<id>`; the link of one is in `rails.secrets` under its id. One in Google is
+   * there as `google:<id>`, with its address in Google. Version 1.3 doesn't know those, and leaves them alone.
+   */
   const calendars = new Map();
-  /** What we read, by id: `{ plans, day, timezone, titles, hash, etag, modified, goodAt, triedAt, fails, problem, skipped }`. */
+  const inStore = (id, c) => `${c.kind === "google" ? "google" : "calendar"}:${id}`;
+  /**
+   * What we read, by id: `{ plans, day, timezone, titles, hash, etag, modified, goodAt, triedAt, fails, problem, skipped }`. For one in
+   * Google also `{ events, sync, role, wrote }`: its plans by Google's id, where to go on reading, what we may do there, and how many
+   * changes we made.
+   */
   const read = new Map();
+  let robot = null; // the address of the frame's own account at Google, when there's a key
+  let google = null; // the connection with it, or null
   let groups = [];
   /** Plans kept on this frame, by id. In the store as `plan:<id>`. */
   const kept = new Map();
   for (const { key, value } of await rails.store.list()) {
     if (key === "groups" && Array.isArray(value)) groups = value;
     else if (key.startsWith("calendar:") && value?.name) calendars.set(key.slice(9), value);
+    else if (key.startsWith("google:") && value?.name && value.address) calendars.set(key.slice(7), value);
+    else if (key === KEY && typeof value?.email === "string") robot = value.email;
     else if (key.startsWith("plan:")) { const plan = fromStore(value); if (plan) kept.set(key.slice(5), plan); }
   }
   const stopping = new AbortController();
@@ -674,6 +885,81 @@ export default async function start(rails) {
   /** One calendar at a time, so that ten big ones don't need ten times the memory. */
   let desk = Promise.resolve();
   const atDesk = (act) => { const mine = desk.then(act); desk = mine.catch(() => {}); return mine; };
+
+  /** The connection with Google, or a Problem that says why there isn't any. */
+  async function toGoogle() {
+    if (google) return google;
+    if (!robot) throw new Problem("g-none");
+    let key;
+    try { key = JSON.parse(await rails.secrets.get(KEY)); } catch { throw new Problem("g-lost"); }
+    if (!key) throw new Problem("g-lost");
+    return (google ??= connect(key, stopping.signal));
+  }
+  const askThere = async (...a) => (await toGoogle()).ask(...a);
+
+  /** Google's answer to a question with more than one page. Without an end when there's too much. */
+  async function pages(path, query) {
+    const items = [];
+    for (let page = null, n = 0; ; n++) {
+      const said = await askThere("GET", path, { query: { ...query, ...(page ? { pageToken: page } : {}) } });
+      items.push(...(Array.isArray(said.items) ? said.items : []));
+      page = said.nextPageToken;
+      if (!page || n > 20 || items.length > MOST.plans * 2) return { items, role: said.accessRole ?? null, sync: page ? null : (said.nextSyncToken ?? null) };
+    }
+  }
+  const windowOf = (day, timezone) => { const at = (d) => new Date(momentOf(d * DAY, (m) => offsetAt(timezone, m))).toISOString(); return { timeMin: at(day - BACK), timeMax: at(day + AHEAD) }; };
+  const nameIn = (id) => (event) => hash(`${id} ${event}`).slice(0, 12);
+
+  /** All days of one series in the days we keep. None of them when it's gone. */
+  async function daysOfSeries(id, c, parent, range, role) {
+    try {
+      const { items } = await pages(inCalendar(c.address, parent, "instances"), { ...range, maxResults: 2500, fields: `nextPageToken,items(${fieldsOf(c.titles)})` });
+      return items.filter((e) => e.status !== "cancelled").map((e) => planIn(e, { titles: c.titles, role }, nameIn(id))).filter(Boolean);
+    } catch (error) {
+      if (error.code === "g-missing" || error.code === "g-gone") return [];
+      throw error;
+    }
+  }
+  /**
+   * Reads a calendar in Google: everything the first time and once a day, and only what's new after that. Of a series that changed in
+   * any way all days are read again, so it doesn't matter how exactly Google tells about it.
+   */
+  async function readGoogle(id, c, before, anew = false) {
+    const timezone = await rails.timezone(), day = dayOf(wallAt(timezone, Date.now())), range = windowOf(day, timezone), fields = `accessRole,nextPageToken,nextSyncToken,items(${fieldsOf(c.titles)})`;
+    const still = !anew && before?.events && before.sync && before.day === day && before.timezone === timezone && before.titles === c.titles;
+    let got;
+    try {
+      got = await pages(inCalendar(c.address), { singleEvents: true, maxResults: 2500, fields, ...(still ? { syncToken: before.sync } : range) });
+    } catch (error) {
+      if (still && error.code === "g-gone") return readGoogle(id, c, before, true);
+      throw error;
+    }
+    // With other rights, other things can be seen.
+    if (still && got.role !== before.role) return readGoogle(id, c, before, true);
+    if (still && !got.items.length) return { sync: got.sync, role: got.role, print: before.print };
+    const events = new Map(still ? before.events : []), touched = new Set(), known = new Set([...events.values()].map((p) => p.parent));
+    for (const e of got.items) {
+      if (still && e.recurringEventId) { touched.add(e.recurringEventId); continue; }
+      if (still && known.has(e.id)) touched.add(e.id);
+      const p = e.status === "cancelled" ? null : planIn(e, { titles: c.titles, role: got.role }, nameIn(id));
+      if (p && inWindow(p, day, timezone)) events.set(e.id, p); else events.delete(e.id);
+    }
+    if (touched.size > 20) return readGoogle(id, c, before, true);
+    for (const parent of touched) await putSeries(events, parent, () => daysOfSeries(id, c, parent, range, got.role));
+    return { ...listed(events, timezone), events, sync: got.sync, role: got.role, day, timezone, titles: c.titles };
+  }
+  async function putSeries(events, parent, days) {
+    const now = await days();
+    for (const [key, p] of events) if (p.parent === parent || (key === parent && now.length)) events.delete(key);
+    for (const p of now) events.set(p.event, p);
+  }
+  const inWindow = (p, day, timezone) => (p.allDay ? toDay(p.end) > day - BACK && toDay(p.start) < day + AHEAD : wallAt(timezone, p.end) >= (day - BACK) * DAY && wallAt(timezone, p.start) < (day + AHEAD) * DAY);
+  /** In order, by the name that goes out, and a mark to see whether anything is different. */
+  function listed(events, timezone) {
+    const when = (p) => (p.allDay ? Date.parse(p.start) - offsetAt(timezone, Date.parse(p.start)) : p.start);
+    const plans = [...events.values()].sort((a, b) => when(a) - when(b) || (a.id < b.id ? -1 : 1)).slice(0, MOST.plans);
+    return { plans, byId: new Map(plans.map((p) => [p.id, p])), left: Math.max(0, events.size - plans.length), print: hash(JSON.stringify(plans.map(({ etag: _, ...p }) => p))) };
+  }
 
   /** Fetches and reads a link. `before` is what we have of it, if anything. */
   async function look(link, titles, before) {
@@ -703,19 +989,26 @@ export default async function start(rails) {
   }
   async function again(id) {
     const calendar = calendars.get(id);
-    if (calendar?.kind !== "link") return;
+    if (!calendar || calendar.kind === "hours") return;
     if (!read.has(id)) read.set(id, { fails: 0 });
     const mine = read.get(id), wasBehind = behind(mine);
     mine.triedAt = Date.now();
     let changed = false;
     try {
-      const link = await rails.secrets.get(id).catch(() => null);
-      if (!link) throw new Problem("lost");
-      const out = await look(link, calendar.titles, mine);
+      let out;
+      if (calendar.kind === "google") {
+        // What we changed ourselves meanwhile may not be in the answer yet, so then it's asked again.
+        let wrote, tries = 0;
+        do { wrote = mine.wrote; out = await readGoogle(id, calendar, mine); } while (wrote !== mine.wrote && ++tries < 3);
+      } else {
+        const link = await rails.secrets.get(id).catch(() => null);
+        if (!link) throw new Problem("lost");
+        out = await look(link, calendar.titles, mine);
+      }
       // Someone may have changed or removed it meanwhile. Then this answer is an old one.
       const now = calendars.get(id);
       if (stopping.signal.aborted || now?.rev !== calendar.rev || now.titles !== calendar.titles) return;
-      changed = !!out && out.print !== mine.print;
+      changed = !!out && (out.print !== mine.print || out.role !== mine.role);
       Object.assign(mine, out, { goodAt: Date.now(), fails: 0, problem: null, heavy: null });
     } catch (error) {
       if (stopping.signal.aborted) return;
@@ -724,20 +1017,28 @@ export default async function start(rails) {
     }
     if (changed || behind(mine) !== wasBehind) refresh();
   }
-  /** One missed turn is nothing to tell anyone about. */
-  const behind = (r) => !!r?.problem && (r.fails > 1 || !r.goodAt);
+  /** One missed turn is nothing to tell anyone about. Google is asked so often that a few aren't either. */
+  const PASSING = new Set(["g-away", "g-busy"]);
+  const behind = (r) => !!r?.problem && (!r.goodAt || (r.problem.startsWith("g-") ? !PASSING.has(r.problem) || Date.now() - r.goodAt > EVERY : r.fails > 1));
 
-  let going = null;
+  let seenAt = 0; // when a screen was last heard from
+  /** How long until it's read again. */
+  function wait(c, r) {
+    if (c.kind !== "google") return r.fails >= 5 ? TIRED : EVERY;
+    return Date.now() - seenAt < WATCHED && r.fails < 5 && (r.sync || !r.events) ? GOOGLE_EVERY : EVERY;
+  }
+  /** Links and Google each have their own round, so that a slow link doesn't hold up what's new in Google. */
+  const going = { link: null, google: null };
   /** Reads every calendar whose turn it is, one after the other. */
   function round(all = false) {
-    return (going ??= (async () => {
+    return Promise.all(Object.keys(going).map((kind) => (going[kind] ??= (async () => {
       for (const [id, c] of inOrder()) {
         const r = read.get(id);
-        if (c.kind === "link" && !stopping.signal.aborted && (all || !r?.triedAt || Date.now() - r.triedAt >= (r.fails >= 5 ? TIRED : EVERY) - 5_000)) await update(id);
+        if (c.kind === kind && !stopping.signal.aborted && (all || !r?.triedAt || Date.now() - r.triedAt >= wait(c, r) - 5_000)) await update(id);
       }
-    })().finally(() => { going = null; }));
+    })().finally(() => { going[kind] = null; }))));
   }
-  const timer = setInterval(round, MINUTE);
+  const timer = setInterval(round, MINUTE / 3);
   void round();
 
   rails.on("calendar.entry.set", refresh);
@@ -779,15 +1080,15 @@ export default async function start(rails) {
     const add = (cal, p, start, end) => {
       if (start >= last || (end <= first && !(end === start && start >= first))) return;
       if (onlyBusy && (p.allDay || p.free || end === start)) return;
-      out.push({ id: p.id, cal, ...(p.title ? { title: p.title } : {}), start: p.allDay ? dayText(start / DAY) : wallText(start), end: p.allDay ? dayText(end / DAY) : wallText(end), ...(p.allDay ? { allDay: true } : {}), ...(p.free ? { free: true } : {}), ...(p.group ? { group: p.group } : {}), ...(p.repeats ? { repeats: p.repeats } : {}), ...about(p) });
+      out.push({ id: p.id, cal, ...(p.title ? { title: p.title } : {}), start: p.allDay ? dayText(start / DAY) : wallText(start), end: p.allDay ? dayText(end / DAY) : wallText(end), ...(p.allDay ? { allDay: true } : {}), ...(p.free ? { free: true } : {}), ...(p.group ? { group: p.group } : {}), ...(p.repeats ? { repeats: p.repeats } : {}), ...(p.fixed ? { fixed: true } : {}), ...about(p) });
     };
     let loading = false;
     for (const [id, c] of inOrder()) {
       const r = read.get(id);
-      if (c.kind === "link" && !r?.plans && !r?.problem) loading = true;
+      if (c.kind !== "hours" && !r?.plans && !r?.problem) loading = true;
       if (onlyBusy && !c.counts) continue;
       const late = behind(r) ? { behind: r.goodAt ? wallText(wallAt(timezone, r.goodAt)) : true } : {};
-      list.push({ id, name: c.name, group: ids.has(c.group) ? c.group : EVERYONE.id, ...(c.kind === "hours" ? { hours: true } : {}), ...(c.counts ? { counts: true } : {}), ...late });
+      list.push({ id, name: c.name, group: ids.has(c.group) ? c.group : EVERYONE.id, ...(c.kind === "hours" ? { hours: true } : {}), ...(c.kind === "google" ? { google: true } : {}), ...(writable.get(id)?.open() ? { change: true } : {}), ...(c.counts ? { counts: true } : {}), ...late });
       if (c.kind === "hours") {
         const starts = minutes(c.from) * MINUTE, ends = minutes(c.to) * MINUTE;
         for (let day = from - 1; day < to; day++) {
@@ -837,9 +1138,10 @@ export default async function start(rails) {
 
   /** Reads what's old, after a sleep or a start. Waits only for what has never been read. */
   async function catchUp() {
-    const links = inOrder().filter(([, c]) => c.kind === "link").map(([id]) => read.get(id));
-    const never = links.some((r) => !r?.plans && !r?.problem);
-    if (never || links.some((r) => r.fails < 5 && Date.now() - r.triedAt > STALE)) {
+    seenAt = Date.now();
+    const all = inOrder().filter(([, c]) => c.kind !== "hours").map(([id, c]) => [c, read.get(id)]);
+    const never = all.some(([, r]) => !r?.plans && !r?.problem);
+    if (never || all.some(([c, r]) => r.fails < 5 && Date.now() - r.triedAt > (c.kind === "google" ? GOOGLE_EVERY * 1.5 : STALE))) {
       const reading = round();
       if (never) await Promise.race([reading, new Promise((ok) => setTimeout(ok, PATIENCE))]);
     }
@@ -854,9 +1156,21 @@ export default async function start(rails) {
     return send(request, params.get("have") === stamp ? { same: true, stamp } : { ...out, stamp });
   }
 
-  /** Place and notes, which most plans never need. Of one that can be changed here, everything a form needs. */
+  /**
+   * Place and notes, which most plans never need. Of one that can be changed here, everything a form needs. With `edit` it's for a form:
+   * for one `day` of a series, or for `all` of it.
+   */
   async function details(params) {
-    const id = params.get("id"), home = writable.get(params.get("cal")), c = calendars.get(params.get("cal"));
+    const id = params.get("id"), cal = params.get("cal"), c = calendars.get(cal), home = writable.get(cal), edit = params.get("edit");
+    if (c?.kind === "google") {
+      await catchUp();
+      if (!edit) return Response.json(await home.about(id));
+      try { return Response.json(await home.form(id, edit === "day")); } catch (error) { if (error instanceof Refused) return wrong(error.message); throw error; }
+    }
+    if (home && edit === "day") {
+      const one = home.oneDay(id);
+      return Response.json(one ? { place: one.place ?? null, notes: one.notes ?? null, repeats: false, plan: one } : { gone: true, place: null, notes: null });
+    }
     if (home) {
       const plan = await home.get(id);
       return Response.json(plan ? { place: plan.place ?? null, notes: plan.notes ?? null, repeats: !!plan.repeat, plan } : { gone: true, place: null, notes: null });
@@ -870,20 +1184,23 @@ export default async function start(rails) {
   async function setup() {
     const timezone = await rails.timezone(), known = await allGroups(), ids = new Set(known.map((g) => g.id));
     return {
-      today: dayText(dayOf(wallAt(timezone, Date.now()))), groups: known, colors: COLORS,
+      today: dayText(dayOf(wallAt(timezone, Date.now()))), groups: known, colors: COLORS, google: robot && { email: robot },
       calendars: inOrder().map(([id, c]) => {
         const r = read.get(id);
         const shown = { id, kind: c.kind, name: c.name, group: ids.has(c.group) ? c.group : EVERYONE.id, counts: c.counts, ...(ids.has(c.group) ? {} : { left: true }) };
         if (c.kind === "hours") return { ...shown, days: c.days, from: c.from, to: c.to };
         return {
-          ...shown, titles: c.titles, found: r?.plans?.length ?? null, skipped: (r?.skipped ?? 0) + (r?.left ?? 0),
+          ...shown, ...(c.kind === "google" ? { address: c.address, role: roleOf(r?.role) } : {}), titles: c.titles, found: r?.plans?.length ?? null, skipped: (r?.skipped ?? 0) + (r?.left ?? 0),
           ...(behind(r) ? { problem: r.problem === "lost" ? WORDS.lost : inUse(r.problem), since: r.goodAt ? wallText(wallAt(timezone, r.goodAt)) : null } : {}),
         };
       }),
     };
   }
   /** The same trouble reads differently once a link has worked. */
-  const inUse = (code) => ({ gone: "Its link doesn't work any more. Copy a new one from that calendar.", page: "Its link opens a web page now. Copy a new one from that calendar.", slow: "It takes too long to answer.", away: "It can't be reached right now." })[code] ?? WORDS[code] ?? WORDS.away;
+  const inUse = (code) => ({ gone: "Its link doesn't work any more. Copy a new one from that calendar.", page: "Its link opens a web page now. Copy a new one from that calendar.", slow: "It takes too long to answer.", away: "It can't be reached right now.", "g-missing": "It isn't shared with the frame any more. Share it again with the frame's address, or remove it here.", "g-key": "Google doesn't accept the frame's key any more. Make a new one, and replace it here." })[code] ?? WORDS[code] ?? WORDS.away;
+
+  /** What a role at Google means to people: `change`, `look`, or only `busy`. */
+  const roleOf = (role) => (!role ? null : WRITERS.has(role) ? "change" : role === "freeBusyReader" ? "busy" : "look");
 
   const problem = (error) => {
     if (error instanceof Problem) return wrong(error.message);
@@ -898,7 +1215,7 @@ export default async function start(rails) {
     if (!name) return wrong("Give it a name.");
     if (/:\/\//.test(name)) return wrong("That's a link. It goes in the field for the link, and a name goes here.");
     if (!(await allGroups()).some((g) => g.id === body.group)) return wrong("Choose who or what it's for.");
-    const kind = before?.kind ?? (body.kind === "hours" ? "hours" : "link");
+    const kind = before?.kind ?? (["hours", "google"].includes(body.kind) ? body.kind : "link");
     const next = { kind, name, group: body.group, counts: body.counts !== false, added: before?.added ?? Date.now(), rev: before?.rev ?? 0 };
 
     if (kind === "hours") {
@@ -918,7 +1235,19 @@ export default async function start(rails) {
 
     next.titles = body.titles !== false;
     let fresh = null, link = null;
-    if (!before || (typeof body.link === "string" && body.link.trim())) {
+    if (kind === "google") {
+      next.address = before?.address ?? addressFrom(body.address);
+      if (!next.address) return wrong(NO_ADDRESS);
+      if (!before) {
+        try {
+          const entry = await enlist(next.address);
+          next.address = entry.id;
+          const there = inGoogle(next.address);
+          if (there) return wrong(`That calendar is here already, as ${there.name}.`);
+          fresh = await readGoogle(id, next, null);
+        } catch (error) { return problem(error); }
+      }
+    } else if (!before || (typeof body.link === "string" && body.link.trim())) {
       link = linkFrom(body.link);
       if (!link) return wrong(WORDS.link);
       for (const [other, c] of calendars) {
@@ -933,29 +1262,102 @@ export default async function start(rails) {
         try { await rails.secrets.put(id, link); } catch (error) { return wrong(error.message.includes(link) ? "The link couldn't be saved." : error.message); }
         next.rev = (calendars.get(id)?.rev ?? 0) + 1;
       }
-      await rails.store.put(`calendar:${id}`, next);
+      if (kind === "google" && !before && inGoogle(next.address)) return wrong("That calendar is here already.");
+      await rails.store.put(inStore(id, next), next);
       calendars.set(id, next);
+      if (kind === "google" && !before) writable.set(id, googleHome(id));
       const now = Date.now(), kept = read.get(id);
       if (fresh) read.set(id, { ...fresh, goodAt: now, triedAt: now, fails: 0, problem: null });
       else if (kept?.plans && !next.titles) {
         // Hidden from this moment on, also when the calendar can't be reached.
-        kept.plans = kept.plans.map((p) => ({ ...p, title: null, place: null, notes: null }));
-        Object.assign(kept, { titles: false, etag: null, modified: null, hash: null });
+        kept.plans = kept.plans.map((p) => ({ ...p, title: null, place: null, notes: null, ...(kind === "google" ? { fixed: "private" } : {}) }));
+        Object.assign(kept, { titles: false, etag: null, modified: null, hash: null, ...(kind === "google" ? { events: null, sync: null, byId: new Map(kept.plans.map((p) => [p.id, p])) } : {}) });
+        shapes.clear();
       }
       rails.refresh();
       if (!fresh && kept?.titles !== next.titles) { await busy.get(id); await update(id); }
       const r = read.get(id);
-      return Response.json({ ok: true, id, found: r?.plans?.length ?? null, skipped: (r?.skipped ?? 0) + (r?.left ?? 0) });
+      return Response.json({ ok: true, id, found: r?.plans?.length ?? null, skipped: (r?.skipped ?? 0) + (r?.left ?? 0), ...(kind === "google" ? { role: roleOf(r?.role) } : {}) });
     });
   }
 
   const remove = ({ id }) => inLine(async () => {
     const c = calendars.get(id);
     if (!c) return Response.json({ ok: true });
-    await rails.store.delete(`calendar:${id}`);
+    await rails.store.delete(inStore(id, c));
     if (c.kind === "link") await rails.secrets.delete(id);
+    writable.delete(id);
     calendars.delete(id);
     read.delete(id);
+    rails.refresh();
+    return Response.json({ ok: true });
+  });
+
+  // ---- Setting up Google -------------------------------------------------------------------------------------------------
+
+  const NO_ADDRESS = "That isn't a calendar's address. For someone's main calendar it's their Gmail address. Any other one ends in @group.calendar.google.com.";
+  const inGoogle = (address) => [...calendars.values()].find((c) => c.kind === "google" && c.address.toLowerCase() === address.toLowerCase());
+
+  /** Puts a calendar that was shared in the robot's own list, which sharing alone doesn't do, and gives its name and role. */
+  async function enlist(address) {
+    try { return await askThere("GET", `users/me/calendarList/${encodeURIComponent(address)}`, { query: { fields: "id,summary,accessRole" } }); } catch (error) { if (error.code !== "g-missing") throw error; }
+    return askThere("POST", "users/me/calendarList", { query: { fields: "id,summary,accessRole" }, body: { id: address } });
+  }
+  /** Looks an address up before it's added. */
+  async function findInGoogle({ address }) {
+    const wanted = addressFrom(address);
+    if (!wanted) return wrong(NO_ADDRESS);
+    try {
+      const { id, summary, accessRole } = await enlist(wanted), there = inGoogle(id);
+      if (there) return wrong(`That calendar is here already, as ${there.name}.`);
+      return Response.json({ address: id, name: text(plain(summary, 60), 60), role: roleOf(accessRole) });
+    } catch (error) {
+      if (error.code === "g-missing") return Response.json({ unshared: true });
+      return problem(error);
+    }
+  }
+  /** What the robot's list has that isn't here. Only a help, so without it nothing is said. */
+  async function foundInGoogle() {
+    try {
+      const { items } = await pages("users/me/calendarList", { maxResults: 250, fields: "nextPageToken,items(id,summary,accessRole)" });
+      return Response.json({ found: items.filter((e) => e.id !== robot && !inGoogle(e.id)).map((e) => ({ address: e.id, name: text(plain(e.summary, 60), 60), role: roleOf(e.accessRole) })) });
+    } catch (error) {
+      if (error instanceof Problem) return Response.json({ found: [] });
+      throw error;
+    }
+  }
+  /** Another key, or none. What was read stays until it's read again. */
+  function useKey(next, email) {
+    google?.stop();
+    google = next;
+    robot = email;
+    for (const [id, c] of calendars) if (c.kind === "google" && read.has(id)) Object.assign(read.get(id), { sync: null, fails: 0, triedAt: 0 });
+  }
+  /** A key is tried before it's kept: a token first, and then a question, which also says whether the calendars are switched on. */
+  async function saveKey({ file }) {
+    let key;
+    try { key = keyFrom(file); } catch (error) { if (error instanceof Refused) return wrong(error.message); throw error; }
+    const next = connect(key, stopping.signal);
+    const no = (said) => { next.stop(); return wrong(said); };
+    try { await next.ask("GET", "users/me/calendarList", { query: { maxResults: 1, fields: "items(id)" } }); } catch (error) {
+      if (error instanceof Problem) return no(error.message);
+      next.stop();
+      throw error;
+    }
+    return inLine(async () => {
+      try { await rails.secrets.put(KEY, JSON.stringify(key)); } catch (error) { return no(/PRIVATE KEY|\n/.test(error.message) || error.message.includes(key.client_email) ? "The key couldn't be saved." : error.message); }
+      await rails.store.put(KEY, { email: key.client_email });
+      useKey(next, key.client_email);
+      rails.refresh();
+      await Promise.race([going.google?.then(() => round()) ?? round(), new Promise((ok) => setTimeout(ok, PATIENCE))]);
+      return Response.json({ ok: true, email: robot });
+    });
+  }
+  const forgetKey = () => inLine(async () => {
+    await rails.secrets.delete(KEY);
+    await rails.store.delete(KEY);
+    useKey(null, null);
+    for (const [id, c] of calendars) if (c.kind === "google") await update(id);
     rails.refresh();
     return Response.json({ ok: true });
   });
@@ -983,7 +1385,7 @@ export default async function start(rails) {
     for (const [key, c] of calendars) {
       if (c.group !== id) continue;
       const moved = { ...c, group: EVERYONE.id };
-      await rails.store.put(`calendar:${key}`, moved);
+      await rails.store.put(inStore(key, moved), moved);
       calendars.set(key, moved);
     }
     await rails.store.put("groups", next);
@@ -994,14 +1396,15 @@ export default async function start(rails) {
 
   // ---- Adding, changing and removing plans --------------------------------------------------------------------------------
   // The page and the actions for assistants come through here. Each place that plans can be changed in, by the id of its
-  // calendar, has the same few functions: `get`, `has`, `add`, `change` and `remove`. Today that's only this frame. A calendar
-  // with a sign-in would be one more, with the same way to describe a plan (see `makePlan`).
+  // calendar, has the same few functions: `open` says whether anything can be changed there now, and then there are `has`, `add`,
+  // `change` and `remove`. That's this frame, and every calendar in Google. They describe a plan the same way (see `makePlan`).
 
   /** The same words, however they were typed. */
   const alike = (a, b) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
   const GONE = "Someone has removed this event.";
 
   const frameHome = {
+    open: () => true,
     group: async (plan) => ((await allGroups()).some((g) => g.id === plan.group) ? plan.group : EVERYONE.id),
     split(id) {
       const [, key, date] = /^([\w-]{1,40})(?:\.(\d{4}-\d\d-\d\d))?$/.exec(String(id ?? "")) ?? [];
@@ -1014,9 +1417,24 @@ export default async function start(rails) {
       const found = this.split(id);
       return found && { ...found.plan, id: found.key, group: await this.group(found.plan), ...(found.day === null ? {} : { day: dayText(found.day) }) };
     },
+    /** One day of a plan that repeats, as if it were a plan by itself. */
+    oneDay(id) {
+      const found = this.split(id);
+      if (!found || found.day === null) return null;
+      const { repeat: _, weekdays: __, until: ___, skip: ____, ...rest } = found.plan;
+      return { ...rest, ...onDayOf(found.plan, found.day), id, day: dayText(found.day) };
+    },
     async put(key, plan) {
       try { await rails.store.put(`plan:${key}`, plan); } catch { refuse("It couldn't be saved. Try again in a bit."); }
       kept.set(key, plan);
+    },
+    /** Takes one day out of a plan that repeats. Says whether there are others left. */
+    async skip({ key, plan, day }) {
+      const next = tidy({ ...plan, skip: [...(plan.skip ?? []), dayText(day)].sort() });
+      if (nextStart(next, 0) !== null) { await this.put(key, next); return true; }
+      await rails.store.delete(`plan:${key}`);
+      kept.delete(key);
+      return false;
     },
     /** How a plan is told about: like one from any calendar, with how it repeats. */
     async tell(key, plan, day = null) {
@@ -1038,9 +1456,19 @@ export default async function start(rails) {
       await this.put(key, plan);
       return { plan: await this.tell(key, plan) };
     },
-    /** Changes what's given, for all of its days. `near` is the day someone was looking at. */
-    async change(id, ask, near = null) {
-      const found = this.split(id) ?? refuse(GONE), next = makePlan(ask, found.plan, found.day);
+    /** Changes what's given, for all of its days or for `only` one. `near` is the day someone was looking at. */
+    async change(id, ask, { near = null, only = false } = {}) {
+      const found = this.split(id) ?? refuse(GONE);
+      if (only && found.plan.repeat) {
+        // That day becomes a plan by itself. It's there before the other one goes, so nothing can get lost in between.
+        if (found.day === null) refuse("This one repeats. Say which day it's about.");
+        const { id: _, day: __, ...day } = this.oneDay(id), own = makePlan(notRepeating(ask), { ...day, added: Date.now() }), key = randomBytes(6).toString("base64url");
+        if (kept.size >= ROOM.plans) refuse(`There's room for ${ROOM.plans} events on this frame, and that's how many there are. Remove some old ones first.`);
+        await this.put(key, own);
+        try { await this.skip(found); } catch (error) { kept.delete(key); await rails.store.delete(`plan:${key}`).catch(() => {}); throw error; }
+        return { plan: await this.tell(key, own) };
+      }
+      const next = makePlan(ask, found.plan, found.day);
       // Nothing new isn't written: a free database sleeps when it's left alone.
       if (JSON.stringify(next) !== JSON.stringify(found.plan)) await this.put(found.key, next);
       return { plan: await this.tell(found.key, next, nextStart(next, near ?? found.day ?? 0)) };
@@ -1051,28 +1479,252 @@ export default async function start(rails) {
       const said = await this.tell(key, plan, day);
       if (plan.repeat && !all) {
         if (day === null) refuse("This one repeats. Say which day, or that all of them go.");
-        const next = tidy({ ...plan, skip: [...(plan.skip ?? []), dayText(day)].sort() });
-        if (nextStart(next, 0) !== null) { await this.put(key, next); return { plan: said, only: dayText(day) }; }
+        return { plan: said, ...((await this.skip(found)) ? { only: dayText(day) } : {}) };
       }
       await rails.store.delete(`plan:${key}`);
       kept.delete(key);
       return { plan: said };
     },
   };
+  for (const act of ["add", "change", "remove"]) { const how = frameHome[act].bind(frameHome); frameHome[act] = (...a) => inLine(() => how(...a)); }
+
+  /** An event of which only one day is changed doesn't repeat by itself. */
+  function notRepeating({ repeat, weekdays, until, ...rest }) {
+    if ((repeat && repeat !== "never") || weekdays?.length || until) refuse("One day by itself can't repeat. Change all of them for that.");
+    return rest;
+  }
+
+  /** What an event looked like to whoever has it in a form, by its etag: to see what someone else changed meanwhile. */
+  const shapes = new Map();
+  const remember = (e, shape) => { shapes.delete(e.etag); shapes.set(e.etag, shape); if (shapes.size > 60) shapes.delete(shapes.keys().next().value); return shape; };
+  const WHEN = ["start", "end", "repeat", "weekdays", "until"], ALL = ["title", "place", "notes", ...WHEN];
+  const differs = (a, b) => (f) => String(a[f] ?? "") !== String(b[f] ?? "");
+  const ONLY_THERE = "It repeats in a way that this frame doesn't know, so when it is can only be changed in Google. Its title, place and notes can be changed here, and so can one day by itself.";
+
+  /** A calendar in Google, as a place where plans can be changed. */
+  function googleHome(cal) {
+    const here = () => calendars.get(cal), mine = () => read.get(cal), name = nameIn(cal), line = { last: Promise.resolve() };
+    /** One change at a time in each calendar, without holding up the rest of the frame. */
+    const inTurn = (act) => { const turn = line.last.then(act).catch((error) => { throw error instanceof Problem ? new Refused(WORDS[error.code] ?? WORDS["g-away"]) : error; }); line.last = turn.catch(() => {}); return turn; };
+    const open = () => !!robot && here()?.titles === true && WRITERS.has(mine()?.role);
+    /** What an id is about: one plan, or a whole series when it's the first half of one. */
+    function at(id) {
+      const p = mine()?.byId?.get(id);
+      if (p) return { p, series: p.parent };
+      const one = !String(id).includes(".") && mine()?.plans?.find((x) => x.parent && x.id.startsWith(`${id}.`));
+      return one ? { p: one, series: one.parent, whole: true } : null;
+    }
+    const check = () => {
+      if (!here()) refuse("Someone has removed this calendar.");
+      if (!mine()?.role) refuse(mine()?.problem ? new Problem(mine().problem).message : "Your frame hasn't read that calendar yet. Try again in a moment.");
+      if (!open()) refuse(`The frame can only look at the calendar ${here().name}. To change that, choose “Make changes and see event details” for the frame's address in Google.`);
+    };
+    const group = async () => { const { group: g } = here(); return (await allGroups()).some((x) => x.id === g) ? g : EVERYONE.id; };
+    const WHY = { private: "It's private, so it can only be changed in Google.", guest: "Someone else invited you to it, so it can only be changed by them, in Google.", kind: "Google looks after this one itself, so it can only be changed there." };
+    const fetched = async (event) => {
+      let e;
+      try { e = await askThere("GET", inCalendar(here().address, event), { query: { fields: `${fieldsOf(true)},recurrence,attendees(self)` } }); } catch (error) { if (error.code === "g-missing" || error.code === "g-gone") gone(); throw error; }
+      if (e.status === "cancelled") gone();
+      const why = fixedIn(e, isPrivate(e) || e.summary === undefined && mine()?.role === "writerWithoutPrivateAccess");
+      if (why) { behindTheTimes(); refuse(WHY[why]); }
+      return e;
+    };
+    /** Google knows better than we do, so look again. */
+    const behindTheTimes = () => { const r = mine(); if (r) r.triedAt = 0; void round(); };
+    const gone = () => { behindTheTimes(); refuse(GONE); };
+
+    /** Puts what we changed in what we know, so that it shows at once. `days` is a series that's different now. */
+    async function took({ e, lost, parent }) {
+      const r = mine(), c = here(), timezone = await rails.timezone();
+      if (!r || !c) return;
+      r.wrote = (r.wrote ?? 0) + 1;
+      if (!r.events) return void behindTheTimes();
+      const events = new Map(r.events), day = dayOf(wallAt(timezone, Date.now()));
+      try {
+        if (lost) for (const [key, p] of events) if (key === lost || p.parent === lost) events.delete(key);
+        if (parent) await putSeries(events, parent, () => daysOfSeries(cal, c, parent, windowOf(day, timezone), r.role));
+        if (e) { const p = planIn(e, { titles: c.titles, role: r.role }, name); if (p && inWindow(p, day, timezone)) events.set(e.id, p); else events.delete(e.id); }
+      } catch { r.sync = null; behindTheTimes(); } // it's saved, only the days of it have to wait
+      Object.assign(r, { events, ...listed(events, timezone) });
+      r.wrote++;
+    }
+    /** How one is told about, after a change. Of a series, the day nearest to the one someone was looking at. */
+    async function tell(plan, id, near = null) {
+      const timezone = await rails.timezone(), dayAt = (p) => (p.allDay ? toDay(p.start) : dayOf(wallAt(timezone, p.start)));
+      const days = (mine()?.plans ?? []).filter((p) => p.parent === id), p = mine()?.events?.get(id) ?? days.find((x) => dayAt(x) >= (near ?? whenOf(plan.start).day)) ?? days.at(-1);
+      const when = !p ? {} : p.allDay ? { start: p.start, end: dayText(toDay(p.end) - 1) } : { start: wallText(wallAt(timezone, p.start)), end: wallText(wallAt(timezone, p.end)) };
+      return { ...plan, ...when, id: p?.id ?? name(id), group: await group(), calendar: here()?.name };
+    }
+    /** Google only has the days we keep on the wall, so further away would be gone as soon as it's saved. */
+    async function inReach(plan) {
+      const today = dayOf(wallAt(await rails.timezone(), Date.now())), starts = whenOf(plan.start).day, ends = plan.repeat ? (plan.until ? toDay(plan.until) : Infinity) : whenOf(plan.end).day;
+      if (starts >= today + AHEAD || ends < today - BACK) refuse("Your frame shows calendars in Google from 2 months ago to 13 months ahead, and this is outside of that. Put it in Google itself.");
+    }
+    const bodyOf = (plan, timezone, zone = timezone) => ({ start: timeTo(plan.start, timezone, zone), end: timeTo(plan.end, timezone, zone, 1) });
+
+    return {
+      open, at,
+      has: (id) => { const found = at(id); return open() && !!found && !found.p.fixed; },
+      why: (id) => { const found = at(id); return !found ? null : open() && found.p.fixed ? WHY[found.p.fixed] : "The frame can only look there, so it can only be changed in Google."; },
+      /** What a tap shows. How it repeats is asked only then, and not waited for very long. */
+      async about(id) {
+        const found = at(id), p = found?.p, c = here(), nothing = { place: null, notes: null };
+        if (!p || p.title === null || !c.titles) return nothing;
+        const out = { place: p.place, notes: p.notes, repeats: !!p.parent };
+        if (!p.parent) return out;
+        const asking = askThere("GET", inCalendar(c.address, p.parent), { query: { fields: "start,end,recurrence,visibility" } }).then(async (e) => (isPrivate(e) ? null : shapeOf(e, await rails.timezone(), c.group)), () => null);
+        const how = await Promise.race([asking, new Promise((ok) => setTimeout(ok, 3_000, null))]);
+        return { ...out, ...(how?.plan.repeat ? { plan: { repeat: how.plan.repeat, weekdays: how.plan.weekdays, until: how.plan.until, start: how.plan.start } } : { plan: { repeat: "other" } }) };
+      },
+      /** What a form needs, fresh from Google: of one `day` of a series, or of all of it. */
+      form: (id, day) => inTurn(async () => {
+        check();
+        const { p, series } = at(id) ?? gone();
+        if (p.fixed) refuse(WHY[p.fixed]);
+        const e = await fetched(series && !day ? series : p.event), shape = remember(e, shapeOf(e, await rails.timezone(), here().group)), { plan, ...about } = shape;
+        return { place: plan.place ?? null, notes: plan.notes ?? null, repeats: !!e.recurrence, plan: { ...plan, ...about, id: series && !day ? p.id.split(".")[0] : p.id, rev: e.etag, ...(series ? { day: dayText(p.allDay ? toDay(p.start) : dayOf(wallAt(await rails.timezone(), p.start))) } : {}) } };
+      }),
+      /**
+       * Adds it. Its id is made from what it is, or from the form it was written in, so that trying again never adds it twice: Google
+       * says that it's there.
+       */
+      add: (asked, once = null) => inTurn(async () => {
+        check();
+        const plan = makePlan(asked), timezone = await rails.timezone(), c = here(), wanted = whenOf(plan.start);
+        await inReach(plan);
+        const same = (p) => p.title !== null && alike(p.title, plan.title) && (p.allDay ? wanted.min === null && p.start === dayText(wanted.day) : wanted.min !== null && wallAt(timezone, p.start) === minutesOf(wanted) * MINUTE);
+        const answer = async (e, there) => { const now = shapeOf(e, timezone, c.group).plan; return { ...(there ? { there: true, same: ["end", "place", "notes", "repeat", "weekdays", "until"].every((f) => !differs(now, plan)(f)) } : {}), plan: await tell(now, e.id) }; };
+        const p = mine().plans?.find(same);
+        if (p?.fixed) return { there: true, same: true, plan: await tell({ title: p.title, start: plan.start, end: plan.end }, p.parent ?? p.event) };
+        if (p) return answer(await fetched(p.parent ?? p.event), true);
+        const words = { summary: plan.title, ...(plan.place ? { location: plan.place } : {}), ...(plan.notes ? { description: plan.notes } : {}) }, times = bodyOf(plan, timezone);
+        const body = { ...words, start: withoutNulls(times.start), end: withoutNulls(times.end), ...(plan.repeat ? { recurrence: [repeatTo(plan, timezone)] } : {}) };
+        for (let n = 0; n < 6; n++) {
+          const id = createHash("sha256").update(JSON.stringify(["family-frame", cal, once ?? [plan.title.toLowerCase().replace(/\s+/g, " "), plan.start], n])).digest("hex").slice(0, 32);
+          let e = null, trouble = null;
+          try { e = await askThere("POST", inCalendar(c.address), { query: { sendUpdates: "none" }, body: { id, ...body } }); } catch (error) { trouble = error.code; if (!["g-there", "g-away"].includes(trouble)) throw trouble === "g-forbidden" ? new Refused(`Google doesn't let the frame add events to ${c.name}. Nothing is saved.`) : error; }
+          if (trouble) {
+            // Either it was there, or nobody knows whether it was saved. Looking it up tells.
+            let found = null;
+            try { found = await askThere("GET", inCalendar(c.address, id), { query: { fields: `${fieldsOf(true)},recurrence` } }); } catch (error) {
+              if (error.code === "g-missing") refuse("Google can't be reached right now, so it isn't saved. Try again in a bit.");
+              if (error.code === "g-away") refuse("Google doesn't answer right now, so it isn't certain that this is saved. You can press Save again: it won't be added twice.");
+              throw error;
+            }
+            if (found.status === "cancelled" || isPrivate(found)) continue; // it was there once, or nobody should know: another id then
+            const now = shapeOf(found, timezone, c.group).plan, equal = ALL.every((f) => !differs(now, plan)(f));
+            if (trouble === "g-there" && !equal && !once) { if (!alike(now.title, plan.title) || now.start !== plan.start) continue; await took(found.recurrence ? { parent: id } : { e: found }); return answer(found, true); }
+            // The same form with something else in it: it was saved the first time, without anybody hearing of it.
+            e = equal ? found : await askThere("PATCH", inCalendar(c.address, id), { query: { sendUpdates: "none" }, match: found.etag, body: { summary: plan.title, location: plan.place ?? "", description: plan.notes ?? "", ...times, recurrence: plan.repeat ? body.recurrence : null } });
+          }
+          await took(e.recurrence ? { parent: e.id } : { e });
+          return answer(e, false);
+        }
+        refuse("It couldn't be saved. Give it another title, and try again.");
+      }),
+      /**
+       * Changes what's given, and nothing else: a patch leaves guests, reminders and colours alone. `rev` is how someone's form got it.
+       * When somebody else changed the same things since, they're told first, with `conflict`.
+       */
+      change: (id, asked, { near = null, only = false, rev = null } = {}) => inTurn(async () => {
+        check();
+        const { p, series, whole } = at(id) ?? gone(), all = !!series && !only, event = all ? series : p.event;
+        if (p.fixed) refuse(WHY[p.fixed]);
+        if (series && only && whole) refuse("This one repeats. Say which day it's about.");
+        const timezone = await rails.timezone(), c = here();
+        if (asked.group !== undefined && asked.group !== (await group())) refuse(`It's in the calendar ${c.name} in Google. To give it to someone else, add it for them and remove this one.`);
+        const { group: _, ...ask0 } = asked, change = series && only ? notRepeating(ask0) : ask0;
+        let seen = rev;
+        for (let n = 0; ; n++) {
+          const e = await fetched(event), shape = shapeOf(e, timezone, c.group), old = shape.plan, asksWhen = WHEN.some((f) => change[f] !== undefined);
+          if (seen && seen !== e.etag) {
+            // What they want to change is different from what they saw: then it's up to them. Anything else can go together.
+            const was = shapes.get(seen)?.plan, touched = ALL.filter((f) => change[f] !== undefined);
+            if (!was || (asksWhen && WHEN.some(differs(was, old))) || touched.some(differs(was, old))) { remember(e, shape); behindTheTimes(); return { conflict: { ...old, own: shape.own, notesStay: shape.notesStay, guests: shape.guests, id, rev: e.etag } }; }
+          }
+          if (shape.notesStay && change.notes !== undefined) refuse("Its notes are longer than fits here, or have links or formatting in them. So those can only be changed in Google. Nothing is changed.");
+          if (shape.own && asksWhen) refuse(ONLY_THERE);
+          if (e.recurrence && change.repeat === "never") refuse("To stop it from repeating, give it a last day, or remove it.");
+          // About one of its days, as it was before anyone moved it, all of them go along.
+          const first = all && !whole ? (p.rid.length === 10 ? toDay(p.rid) : dayOf(wallAt(timezone, Date.parse(p.rid)))) : null;
+          const next = shape.own ? { ...old, ...makePlan({ title: old.title, group: old.group, place: old.place, notes: old.notes, ...change, start: old.start, end: old.end }), start: old.start, end: old.end } : makePlan(change, { ...old, skip: [], added: 0 }, first);
+          const moved = asksWhen && ["start", "end"].some(differs(old, next)), again = asksWhen && ["repeat", "weekdays", "until"].some(differs(old, next));
+          const body = {};
+          if (change.title !== undefined && differs(old, next)("title")) body.summary = next.title;
+          if (change.place !== undefined && differs(old, next)("place")) body.location = next.place ?? "";
+          if (change.notes !== undefined && differs(old, next)("notes")) body.description = next.notes ?? "";
+          if (moved || (again && !e.recurrence)) {
+            await inReach(next);
+            const zone = e.start.timeZone && isZone(e.start.timeZone) && !(next.repeat && !sameClock(e.start.timeZone, timezone)) ? e.start.timeZone : timezone;
+            Object.assign(body, bodyOf(next, timezone, zone));
+          }
+          // A last day is a moment in Google, so it also has to follow when whole days become hours, or the other way around.
+          if (again || (moved && next.until)) { await inReach(next); body.recurrence = next.repeat ? [repeatTo(next, timezone)] : null; }
+          if (!Object.keys(body).length) return { plan: await tell(old, e.id, near) };
+          let done;
+          try {
+            done = await askThere("PATCH", inCalendar(c.address, event), { query: { sendUpdates: "none" }, body, match: e.etag });
+          } catch (error) {
+            if (error.code === "g-changed" && n < 3) { seen ??= e.etag; remember(e, shape); continue; } // someone was quicker: look again
+            if (error.code === "g-guest") refuse(WHY.guest);
+            if (error.code === "g-forbidden") refuse("Google doesn't let the frame change this event. Nothing is changed.");
+            if (error.code === "g-missing" || error.code === "g-gone") gone();
+            if (error.code !== "g-away") throw error;
+            // It may have been saved all the same.
+            const now = await askThere("GET", inCalendar(c.address, event), { query: { fields: `${fieldsOf(true)},recurrence` } }).catch(() => refuse("Google doesn't answer right now, so it isn't certain that this is changed. Try again in a bit."));
+            if (ALL.some(differs(shapeOf(now, timezone, c.group).plan, next))) refuse("Google can't be reached right now, so nothing is changed. Try again in a bit.");
+            done = now;
+          }
+          await took(done.recurrence ? { parent: done.id } : { e: done });
+          return { plan: await tell(next, done.id, near ?? first) };
+        }
+      }),
+      /** All of it, or one of its days. */
+      remove: (id, all) => inTurn(async () => {
+        check();
+        const { p, series, whole } = at(id) ?? gone(), c = here();
+        if (p.fixed) refuse(WHY[p.fixed]);
+        if (series && whole && !all) refuse("This one repeats. Say which day, or that all of them go.");
+        const event = series && all ? series : p.event, timezone = await rails.timezone();
+        const said = { id, title: p.title, start: p.allDay ? p.start : wallText(wallAt(timezone, p.start)), end: p.allDay ? dayText(toDay(p.end) - 1) : wallText(wallAt(timezone, p.end)), group: await group(), calendar: c.name, ...(series ? { repeat: "other" } : {}) };
+        const drop = (match) => askThere("DELETE", inCalendar(c.address, event), { query: { sendUpdates: "none" }, match });
+        try {
+          try { await drop(event === p.event ? p.etag : undefined); } catch (error) {
+            if (error.code !== "g-changed") throw error;
+            // Somebody changed it since we read it. When it still looks the same, like when only a guest answered, it can go.
+            const e = await fetched(event), now = planIn(e, { titles: true, role: mine().role }, name);
+            if (["title", "place", "notes", "start", "end"].some(differs(now ?? {}, p))) { await took({ e }); refuse("Someone changed this event in Google just now, so it isn't removed. Look at it first."); }
+            await drop(e.etag);
+          }
+        } catch (error) {
+          if (error.code === "g-guest" || error.code === "g-forbidden") refuse("Google doesn't let the frame remove this event.");
+          if (error.code === "g-away") refuse("Google can't be reached right now, so it may not be removed. Try again in a bit.");
+          if (error.code === "g-missing") { behindTheTimes(); refuse("Google doesn't know this event any more. Look again in a moment."); }
+          if (error.code !== "g-gone") throw error; // gone already is what they wanted
+        }
+        await took({ lost: event });
+        return { plan: said, ...(series && !all ? { only: said.start.slice(0, 10) } : {}) };
+      }),
+    };
+  }
+
   /** Where plans can be changed, by calendar. */
   const writable = new Map([[KEPT, frameHome]]);
+  for (const [id, c] of calendars) if (c.kind === "google") writable.set(id, googleHome(id));
 
   const homeFor = (cal) => writable.get(cal ?? KEPT) ?? refuse("Events in that calendar can only be changed there.");
+  /** The calendars in Google where something for a group can be saved. The first is the one it goes to by itself. */
+  const savesFor = (group) => inOrder().filter(([id, c]) => c.kind === "google" && c.group === group && writable.get(id).open()).map(([id, c]) => ({ cal: id, name: c.name }));
   /** The group is one there is, or the plan would end up with everyone without anybody saying so. */
   async function checkGroup(ask, needed) {
     if (needed || ask.group !== undefined) if (!(await allGroups()).some((g) => g.id === ask.group)) refuse("Choose who or what it's for.");
   }
   /** A plan that a linked calendar has already, with the same title, start and group. Hidden titles are never compared. */
-  async function linked(ask) {
+  async function linked(ask, but = null) {
     const start = whenOf(ask.start), timezone = await rails.timezone(), title = typeof ask.title === "string" ? ask.title : "";
     if (!start || !title) return null;
     for (const [id, c] of calendars) {
-      if (c.group !== ask.group || !c.titles) continue;
+      if (c.group !== ask.group || !c.titles || id === but) continue;
       const p = read.get(id)?.plans?.find((x) => x.title && alike(x.title, title) && (x.allDay ? start.min === null && x.start === dayText(start.day) : start.min !== null && wallAt(timezone, x.start) === minutesOf(start) * MINUTE));
       if (p) return { id: p.id, calendar: c.name, title: p.title };
     }
@@ -1080,25 +1732,28 @@ export default async function start(rails) {
   }
 
   /** For the page: one plan at a time, and it says in words what's wrong. */
-  const forPage = (act) => (body) => inLine(async () => {
+  const forPage = (act) => (async (body) => {
+    await catchUp(); // after a start, so that we know what there is in Google
     try { return Response.json({ ok: true, ...(await act(body)) }); } catch (error) {
       if (error instanceof Refused) return wrong(error.message);
       throw error;
     }
   });
   const forPlans = {
-    "add-plan": forPage(async ({ cal, ...ask }) => {
+    "add-plan": forPage(async ({ cal, once, ...ask }) => {
       await checkGroup(ask, true);
-      const other = ask.repeat && ask.repeat !== "never" ? null : await linked(ask);
+      const home = homeFor(cal);
+      if (cal && cal !== KEPT && calendars.get(cal).group !== ask.group) refuse("That calendar is for someone else. Choose again where to save it.");
+      const other = ask.repeat && ask.repeat !== "never" ? null : await linked(ask, cal);
       if (other) refuse(`That event is there already, in the calendar ${other.calendar}.`);
-      const said = await homeFor(cal).add(ask);
+      const said = await home.add(ask, typeof once === "string" && once ? once.slice(0, 60) : null);
       if (said.there && !said.same) refuse("There's an event with that title and start already. Change that one, or give this one another title.");
       if (!said.there) rails.refresh();
       return said;
     }),
-    "change-plan": forPage(async ({ cal, id, near, ...ask }) => {
+    "change-plan": forPage(async ({ cal, id, near, only, rev, ...ask }) => {
       await checkGroup(ask, false);
-      const said = await homeFor(cal).change(id, ask, toDay(near));
+      const said = await homeFor(cal).change(id, ask, { near: toDay(near), only: only === true, rev: typeof rev === "string" ? rev : null });
       rails.refresh();
       return said;
     }),
@@ -1119,27 +1774,37 @@ export default async function start(rails) {
     if (found.length === 1) return found[0];
     refuse(found.length ? `There's more than one ${found[0].name}. One of them needs another name first, in the frame's settings.` : `There's nobody and nothing called “${String(name ?? "").slice(0, 40)}”. It's one of: ${all.map((g) => g.name).join(", ")}.`);
   }
+  const ON_FRAME = "only on this frame";
+  /** The calendar in Google an assistant means, or null for the frame itself. Without a word it's the first one there is. */
+  function savedWhere(group, name, whom) {
+    const there = savesFor(group);
+    if (name === undefined || name === null) return there[0]?.cal ?? null;
+    if (alike(name, ON_FRAME)) return null;
+    return there.find((c) => alike(c.name, name))?.cal ?? refuse(`There's no calendar “${String(name).slice(0, 40)}” in Google where the frame can save events for ${whom}. It's one of: ${[...there.map((c) => c.name), ON_FRAME].join(", ")}.`);
+  }
   const nameOf = (all, id) => all.find((g) => g.id === id)?.name ?? EVERYONE.name;
   /** As the page wants it, from what an assistant says. */
   async function heard({ for: whom, weekdays, until, ...ask }) {
     return { ...ask, ...(whom === undefined ? {} : { group: (await named(whom)).id }), ...(weekdays ? { weekdays: weekdays.map((d) => WEEKDAYS.indexOf(d)) } : {}), ...(until === undefined ? {} : { until }) };
   }
-  async function said({ plan: { id, title, start, end, group, repeat, weekdays, until, place } }) {
-    return { id, title, start, end, for: nameOf(await allGroups(), group), ...(repeat ? { repeat, ...(weekdays ? { weekdays: weekdays.map((d) => WEEKDAYS[d]) } : {}), ...(until ? { until } : {}) } : {}), ...(place ? { place } : {}) };
+  async function said({ plan: { id, title, start, end, group, repeat, weekdays, until, place, calendar } }) {
+    return { id, title, start, end, for: nameOf(await allGroups(), group), saved_in: calendar ? `Google calendar “${calendar}”` : ON_FRAME, ...(repeat ? { repeat, ...(weekdays ? { weekdays: weekdays.map((d) => WEEKDAYS[d]) } : {}), ...(until ? { until } : {}) } : {}), ...(place ? { place } : {}) };
   }
   /** Why a plan that isn't ours can't be changed. */
   async function notHere(id) {
     for (const [key, c] of calendars) {
+      if (c.kind === "google" && read.get(key)?.plans?.some((p) => p.id === id)) return `That's from the Google calendar “${c.name}”. ${writable.get(key).why(id)}`;
       if (c.kind === "hours" ? new RegExp(`^${key.slice(0, 8)}-?\\d+$`).test(id) : read.get(key)?.plans?.some((p) => p.id === id)) return c.kind === "hours" ? `That's from the regular hours “${c.name}”. People change those on the frame, in Set up Calendar.` : `That's from the linked calendar “${c.name}”. It can only be changed in that calendar itself, not here.`;
     }
     return (await sharedPlans()).some((p) => p.id === id) ? "That's from another module on the frame, and can't be changed here." : "There's no event with that id. It may have been removed. Look for it with calendar_plans.";
   }
   /** Does something with each of a list, one after the other. One that can't be done doesn't stop the rest. */
   async function each(list, about, act) {
-    const problems = [];
+    const problems = [], until = Date.now() + TIME.all;
     let done = 0;
     for (const one of list) {
-      try { await act(one); done++; } catch (error) {
+      // Google can be slow, and whoever asked doesn't wait for more than a minute.
+      try { if (Date.now() > until) refuse("There wasn't time for this one. Send it again."); await act(one); done++; } catch (error) {
         if (!(error instanceof Refused)) throw error;
         problems.push({ ...about(one), problem: error.message });
       }
@@ -1164,48 +1829,56 @@ export default async function start(rails) {
       const fits = (p) => (!group || ofGroup(p) === group.id) && wanted.every((w) => `${p.title ?? "Busy"}\n${p.place ?? ""}\n${p.notes ?? ""}`.toLowerCase().includes(w));
       const found = known.plans.filter((p) => !cals.get(p.cal).hours && fits(p));
       const hours = known.calendars.filter((c) => c.hours && fits({ cal: c.id, title: c.name })).map((c) => ({ c, h: calendars.get(c.id) }));
+      const saves = all.map((g) => [g.name, savesFor(g.id).map((c) => c.name)]).filter(([, list]) => list.length);
       const late = known.calendars.filter((c) => c.behind).map((c) => c.name), out = found.slice(0, LOOK.plans);
       return {
         plans: out.map((p) => {
           const c = cals.get(p.cal);
           return {
-            id: p.id, title: p.title ?? "Busy", start: p.start, end: p.allDay ? dayText(toDay(p.end) - 1) : p.end, for: nameOf(all, ofGroup(p)), can_change: !!c.change,
-            ...(c.change ? {} : { calendar: c.name }), ...(p.repeats ? { repeats: p.repeats } : {}), ...(p.place ? { place: p.place } : {}), ...(p.notes ? (notes ? { notes: p.notes } : { has_notes: true }) : {}),
+            id: p.id, title: p.title ?? "Busy", start: p.start, end: p.allDay ? dayText(toDay(p.end) - 1) : p.end, for: nameOf(all, ofGroup(p)), can_change: !!c.change && !p.fixed,
+            ...(c.id === KEPT ? {} : { calendar: c.name }), ...(p.repeats ? { repeats: p.repeats } : {}), ...(p.place ? { place: p.place } : {}), ...(p.notes ? (notes ? { notes: p.notes } : { has_notes: true }) : {}),
           };
         }),
         ...(found.length > out.length ? { left_out: found.length - out.length, tip: "Ask for fewer days, or search." } : {}),
         ...(hours.length ? { regular_hours: hours.map(({ c, h }) => ({ title: c.name, for: nameOf(all, c.group), weekdays: h.days.map((d) => WEEKDAYS[d]), from: h.from, to: h.to })) } : {}),
-        ...(out.some((p) => !cals.get(p.cal).change) ? { note: "Events with can_change false can't be changed here, only in the calendar they come from." } : {}),
+        ...(saves.length ? { google_calendars_to_save_in: Object.fromEntries(saves) } : {}),
+        ...(out.some((p) => !cals.get(p.cal).change || p.fixed) ? { note: "Events with can_change false can't be changed here, only in the calendar they come from." } : {}),
         ...(late.length ? { may_be_old: late } : {}), ...(known.loading ? { still_reading: true } : {}),
         groups: all.map((g) => g.name),
       };
     },
 
-    add: ({ plans: list }) => inLine(async () => {
+    async add({ plans: list }) {
       const added = [], already = [];
-      const trouble = await each(list, (p) => ({ title: p.title, start: p.start }), async (p) => {
+      await catchUp();
+      const trouble = await each(list, (p) => ({ title: p.title, start: p.start }), async ({ calendar, ...p }) => {
         const ask = await heard(p);
         await checkGroup(ask, true);
-        const other = p.repeat && p.repeat !== "never" ? null : await linked(ask);
+        const where = savedWhere(ask.group, calendar, p.for), home = homeFor(where);
+        const other = p.repeat && p.repeat !== "never" ? null : await linked(ask, where);
         if (other) return void already.push({ id: other.id, title: other.title, start: p.start, for: p.for, calendar: other.calendar });
-        const answer = await homeFor(KEPT).add(ask);
+        const answer = await home.add(ask);
         if (answer.there) already.push({ ...(await said(answer)), ...(answer.same ? {} : { note: "It's there with other details than you gave. Use calendar_change if they should be different." }) });
         else added.push(await said(answer));
       });
       return { added, ...(already.length ? { already_there: already } : {}), ...trouble };
-    }),
+    },
 
-    change: ({ plans: list }) => inLine(async () => {
+    async change({ plans: list }) {
       const changed = [];
-      const trouble = await each(list, (p) => idAndTitle(p.id), async ({ id, ...p }) => {
+      await catchUp();
+      const trouble = await each(list, (p) => idAndTitle(p.id), async ({ id, only_this_day: only, ...p }) => {
         const home = homeWith(id) ?? refuse(await notHere(id)), ask = await heard(p);
         await checkGroup(ask, false);
-        changed.push(await said(await home.change(id, ask)));
+        const answer = await home.change(id, ask, { only: only === true });
+        if (answer.conflict) refuse("Someone changed this event in Google at the same moment. Look at it again with calendar_plans first.");
+        changed.push(await said(answer));
       });
       return { changed, ...trouble };
-    }),
+    },
 
-    remove: ({ ids, all }) => inLine(async () => {
+    async remove({ ids, all }) {
+      await catchUp();
       const removed = [], whole = new Set(), keyOf = (id) => id.split(".")[0];
       const trouble = await each([...new Set(ids)], idAndTitle, async (id) => {
         if (whole.has(keyOf(id))) return; // another of its days was in the list, and all of them went with that
@@ -1214,7 +1887,7 @@ export default async function start(rails) {
         removed.push({ id, title, for: whom, ...(answer.only ? { start, removed: "only this day" } : repeat ? { removed: "all of them" } : { start }) });
       });
       return { removed, ...trouble };
-    }),
+    },
   };
 
   let refreshedAt = 0;
@@ -1222,16 +1895,16 @@ export default async function start(rails) {
   async function readAll() {
     if (Date.now() - refreshedAt > 10_000) {
       refreshedAt = Date.now();
-      await going;
+      await Promise.all(Object.values(going));
       await round(true);
-    } else await going;
-    const late = [...calendars].filter(([id, c]) => c.kind === "link" && read.get(id)?.problem).map(([, c]) => c.name);
+    } else await Promise.all(Object.values(going));
+    const late = [...calendars].filter(([id, c]) => c.kind !== "hours" && read.get(id)?.problem).map(([, c]) => c.name);
     return Response.json({ ok: true, late });
   }
 
-  const changes = { ...forPlans, calendar: saveCalendar, remove, group: saveGroup, "remove-group": removeGroup, refresh: readAll };
+  const changes = { ...forPlans, calendar: saveCalendar, remove, group: saveGroup, "remove-group": removeGroup, "google-key": saveKey, "google-forget": forgetKey, "google-find": findInGoogle, refresh: readAll };
   /** What a phone or screen that came in with a link can't do, unless the family switched that on. Plans aren't among them. */
-  const settingUp = new Set(["setup", "calendar", "remove", "group", "remove-group"]);
+  const settingUp = new Set(["setup", "calendar", "remove", "group", "remove-group", "google-key", "google-forget", "google-find", "google-found"]);
 
   return {
     actions,
@@ -1241,7 +1914,10 @@ export default async function start(rails) {
       if (request.method === "GET") {
         if (path === "plans") return answerPlans(request, searchParams);
         if (path === "plan") return details(searchParams);
-        if (path === "for") return Response.json(await allGroups());
+        if (path === "for") { await catchUp(); return Response.json((await allGroups()).map((g) => { const saves = savesFor(g.id); return saves.length ? { ...g, saves } : g; })); }
+        // A screen that's still on. Then what's new in Google is asked often, and otherwise hardly ever.
+        if (path === "here") { void catchUp(); return Response.json({ ok: true }); }
+        if (path === "google-found") return foundInGoogle();
         if (path === "setup") return send(request, await setup());
         if (path === "groups") {
           const q = (searchParams.get("q") ?? "").trim().toLowerCase();
@@ -1258,6 +1934,7 @@ export default async function start(rails) {
       clearInterval(timer);
       clearTimeout(soon);
       stopping.abort();
+      google?.stop();
     },
   };
 }

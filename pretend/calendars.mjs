@@ -8,10 +8,18 @@
 //   PORT=4960 DATA_DIR=.data/try npx tsx --import ../family-frame-module-calendar/pretend/calendars.mjs src/server/main.ts
 //
 // Then add `https://calendar.example/sam.ics`, and also family, holidays, maya and school. `moody.ics` works once and then never
-// again, `empty.ics` has nothing in it, and `odd.ics` has very long, strange and hostile plans. All made up.
+// again, `empty.ics` has nothing in it, and `odd.ics` has very long, strange and hostile events. All made up.
+//
+// Google is a pretend one too: see google.mjs. With `PRETEND_KEY=<a new file>` a key file is made for it there, for you to drop in
+// the setup, and these calendars are shared with it: sam@gmail.example, family@group.calendar.google.example, and
+// maya@gmail.example, which the frame may only look at. leo@gmail.example isn't shared.
 import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
+import { writeFileSync } from "node:fs";
+import { google, pretendGoogle } from "./google.mjs";
+
+export { google };
 
 /** What's at an address like `calendar.example/sam.ics`: `(request, response) => {}`. Tests add their own. */
 export const places = new Map();
@@ -20,9 +28,12 @@ export const names = new Map();
 /** Every request that came in, as `{ at, headers }`. */
 export const asked = [];
 
+/** What's Google's never leaves this computer, whoever asks. */
+const GOOGLE = new Set(["oauth2.googleapis.com", "www.googleapis.com"]);
 const server = http.createServer((request, response) => {
   const at = `${request.headers.host}${request.url}`;
   asked.push({ at, headers: request.headers });
+  if (GOOGLE.has(request.headers.host)) return void pretendGoogle(request, response);
   const place = places.get(at);
   if (place) place(request, response);
   else response.writeHead(404).end("Nothing here");
@@ -37,6 +48,7 @@ dns.lookup = (host, options, done) => {
   setImmediate(() => (names.get(host) === null ? done(Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" })) : done(null, [{ address: names.get(host) ?? "93.184.215.14", family: 4 }])));
 };
 https.request = (url, options, answered) => {
+  if (url instanceof URL && GOOGLE.has(url.host) && url.protocol === "https:") return http.request({ host: "127.0.0.1", port, method: options.method, path: url.pathname + url.search, headers: { ...options.headers, host: url.host }, signal: options.signal, agent: false }, answered);
   if (!(url instanceof URL) || !url.hostname.endsWith(".example")) return realRequest(url, options, answered);
   const { lookup, headers, signal } = options;
   // The same steps as a real one: look the name up the way the module wants, and only then connect. To here, always.
@@ -94,3 +106,24 @@ serve("calendar.example/odd.ics", () => calendar([
   ["<img src=x onerror=alert(1)><b>Not bold</b>", 0, "8:00", "8:10"], ["Donaudampfschifffahrtsgesellschaftskapitänsversammlung", 0, "8:00", "9:00"], ["A plan whose title goes on and on, about everything that will happen, in which order and who brings what, until nobody reads it any more", 0, "8:30", "12:00", `DESCRIPTION:<p>${"Very long notes with <script>alert(1)</script> in them. ".repeat(60)}</p>`],
   ["Night shift", -1, "22:00", "23:59"], ["No end", 0, "12:00", "12:00"], ["🎉🎂", 0, "13:00", "14:00"], ["Three at once", 0, "13:00", "14:00"], ["Four at once", 0, "13:15", "14:30"], ["Five at once", 0, "13:30", "15:00"], ["", 0, "17:00", "18:00"], ["Endless", -900, "3:00", "3:01", "RRULE:FREQ=SECONDLY"], ["Two weeks away", -6, null, 8], ["Late night", 0, "23:30", "23:50"],
 ]));
+
+// ---- A made-up family's Google ---------------------------------------------------------------------------------------------
+
+if (process.env.PRETEND_KEY) {
+  const email = "family-frame@made-up-home.iam.gserviceaccount.com", zone = Intl.DateTimeFormat().resolvedOptions().timeZone, today = here(), day = (n) => new Date((today + n) * DAY).toISOString().slice(0, 10);
+  writeFileSync(process.env.PRETEND_KEY, google.robot(email), { mode: 0o600 });
+  const at = (n, t) => ({ dateTime: `${day(n)}T${t}:00`, timeZone: zone }), add = (calendar, summary, n, from, to, more) => google.put(calendar, { summary, start: from ? at(n, from) : { date: day(n) }, end: from ? at(n, to) : { date: day(n + (to ?? 1)) }, ...more });
+  for (const [id, name, role] of [["sam@gmail.example", "Sam", "writer"], ["maya@gmail.example", "Maya", "reader"], ["family@group.calendar.google.example", "Family", "writer"], ["leo@gmail.example", "Leo", null]]) {
+    google.calendar(id, name, zone);
+    if (role) google.share(id, email, role);
+  }
+  google.lists.set(email, new Set(["family@group.calendar.google.example"]));
+  add("sam@gmail.example", "Dentist", 0, "15:00", "16:00", { location: "Smile Studio, 12 Made-up Street", description: "Bring the form" });
+  add("sam@gmail.example", "Running club", -14, "18:30", "19:45", { recurrence: ["RRULE:FREQ=WEEKLY"] });
+  add("sam@gmail.example", "A surprise", 0, "12:00", "13:00", { visibility: "private" });
+  add("sam@gmail.example", "First Monday lunch", -20, "12:00", "13:00", { recurrence: ["RRULE:FREQ=MONTHLY;BYDAY=1MO"] });
+  add("maya@gmail.example", "Yoga", 1, "07:00", "08:00", { recurrence: ["RRULE:FREQ=WEEKLY"] });
+  add("maya@gmail.example", "Client visit", 0, "10:00", "12:00");
+  add("family@group.calendar.google.example", "Pizza night", -7, "18:00", "19:00", { recurrence: ["RRULE:FREQ=WEEKLY"] });
+  add("family@group.calendar.google.example", "Trip to the lake", 4, null, 3);
+}
