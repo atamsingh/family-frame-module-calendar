@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, lettersFor, mount, onDay, pack, repeatText, sideBySide, stretches, timesAsLarge, understand, untilWhen, wordsFor } from "./views.js";
+import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, lettersFor, mount, onDay, pack, repeatText, sideBySide, stepsToSend, stretches, timesAsLarge, understand, untilWhen, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -569,4 +569,253 @@ test("a plan from a link says where it's changed, and one of two people can be c
   press("Cake");
   assert.match(el.textContent, /Kept on this frame\./);
   assert.equal(el.all.filter((e) => e.tagName === "button" && e.textContent === "Change").length, 2);
+});
+
+// ---- Google ----------------------------------------------------------------------------------------------------------------------
+
+const EMAIL = "frame@made-up-home.iam.gserviceaccount.com";
+const inGoogle = { id: "g1", kind: "google", name: "Sam", address: "sam@gmail.example", group: "person:1", counts: true, titles: true, found: 4, skipped: 0, role: "change" };
+/** The setup, with a server half that answers what the test says, by path. */
+async function setupWith(t, { google = null, calendars = [], answers = {} } = {}) {
+  const sent = [], known = { google, calendars };
+  const call = async (path, body) => {
+    if (path === "setup") return { today: "2027-01-12", groups, colors: ["#3f7a2c"], ...known };
+    sent.push({ path, body });
+    const said = await answers[path]?.(body);
+    if (said instanceof Error) throw said;
+    return said ?? { ok: true, id: "g1", found: 4 };
+  };
+  return { ...(await show(t, "setup", undefined, { call })), sent, known };
+}
+/** Lets go of a file above its place. */
+async function drop(el, text) {
+  const event = new Event("drop", { cancelable: true });
+  event.dataTransfer = { files: [{ size: text.length, text: async () => text }] };
+  el.querySelector(".drop").dispatchEvent(event);
+  await soon();
+  return event;
+}
+
+test("the first guide: five steps, Google's own pages in a new tab, and the file at the end", async (t) => {
+  const { el, press, titles, sent, known } = await setupWith(t, { answers: { "google-key": () => { known.google = { email: EMAIL }; } } });
+  press("Show me how");
+  assert.deepEqual(titles(), ["Make the frame's Google account"]);
+  assert.equal(el.querySelectorAll("li").length, 5);
+  const links = el.querySelectorAll("a");
+  assert.deepEqual(links.map((a) => a.attributes.href), ["projectcreate", "apis/library/calendar-json.googleapis.com", "iam-admin/serviceaccounts/create", "iam-admin/serviceaccounts"].map((p) => `https://console.cloud.google.com/${p}`));
+  assert.ok(links.every((a) => a.attributes.target === "_blank" && /noopener noreferrer/.test(a.attributes.rel)));
+  assert.match(el.textContent, /Create and close.*Keep it private, like a password.*press the bin/s);
+  assert.ok(el.querySelectorAll(".pic").every((p) => p.attributes["aria-label"].length > 20), "every drawing says what it shows");
+  await drop(el, "the file");
+  assert.deepEqual(sent, [{ path: "google-key", body: { file: "the file" } }]);
+  assert.match(el.textContent, /The key works\./);
+  assert.ok(el.textContent.includes(EMAIL));
+});
+
+test("the second guide has the frame's address, also in the steps to send to someone", async (t) => {
+  const { el, press, titles } = await setupWith(t, { google: { email: EMAIL } });
+  press("How to share a calendar");
+  assert.deepEqual(titles(), ["Share a calendar with the frame"]);
+  assert.equal(el.querySelectorAll("li").length, 4);
+  assert.match(el.textContent, new RegExp(`${EMAIL}.*Make changes and see event details.*Calendar ID`, "s"));
+  assert.match(stepsToSend(EMAIL), new RegExp(`https://calendar\\.google\\.com.*${EMAIL}.*Make changes and see event details.*Calendar ID`, "s"));
+  press("Back");
+  assert.equal(titles()[0], "Google");
+});
+
+test("a key that can't be used yet can be tried again, is never shown, and is gone after leaving", async (t) => {
+  let ready = false;
+  const answers = { "google-key": () => (ready ? undefined : new Error("Google Calendar isn't switched on yet.")) };
+  const first = await setupWith(t, { answers });
+  const event = await drop(first.el, "MADE-UP KEY");
+  assert.ok(event.defaultPrevented, "the browser doesn't open it");
+  assert.match(first.el.textContent, /isn't switched on yet/);
+  assert.ok(!first.el.textContent.includes("MADE-UP KEY"));
+  ready = true;
+  first.press("Try again");
+  await soon();
+  assert.deepEqual(first.sent.map((s) => s.body.file), ["MADE-UP KEY", "MADE-UP KEY"]);
+  ready = false;
+  await drop(first.el, "MADE-UP KEY");
+  first.away();
+  const { button, el } = await setupWith(t);
+  assert.equal(button("Try again"), undefined);
+  assert.doesNotMatch(el.textContent, /isn't switched on yet/);
+});
+
+test("adding a Google calendar: what's typed stays until it's shared, then its name and what the frame may do", async (t) => {
+  let shared = false;
+  const { el, press, type, sent, titles } = await setupWith(t, { google: { email: EMAIL }, answers: {
+    "google-found": () => ({ found: [{ address: "family@group.calendar.google.example", name: "Family", role: "change" }] }),
+    "google-find": ({ address }) => (shared ? { address, name: "Sam", role: "look" } : { unshared: true }),
+  } });
+  const typed = () => el.querySelector("#address").value;
+  press("Add a Google calendar");
+  await soon();
+  assert.match(el.textContent, /Shared with the frame alreadyFamily/);
+  type("address", "sam@gmail.example");
+  press("Next");
+  await soon();
+  assert.match(el.textContent, new RegExp(`isn't shared with the frame yet.*${EMAIL}`, "s"));
+  assert.equal(typed(), "sam@gmail.example");
+  press("How to share a calendar");
+  assert.deepEqual(titles(), ["Share a calendar with the frame"]);
+  press("Back to the calendar");
+  assert.equal(typed(), "sam@gmail.example");
+  shared = true;
+  press("Try again");
+  await soon();
+  assert.equal(el.querySelector("#name").value, "Sam");
+  assert.match(el.textContent, /can only look here.*Make changes and see event details/s);
+  press("Save");
+  await soon();
+  assert.deepEqual(sent.at(-1), { path: "calendar", body: { id: undefined, kind: "google", address: "sam@gmail.example", name: "Sam", group: "person:1", titles: true, counts: true } });
+  assert.match(el.textContent, /Sam: 4 events found\./);
+});
+
+test("the list says what the frame may do and what's wrong, and the key can be removed", async (t) => {
+  const { el, press, sent } = await setupWith(t, { google: { email: EMAIL }, calendars: [inGoogle, { ...inGoogle, id: "g2", name: "Maya", role: null, problem: "It isn't shared with the frame any more." }] });
+  assert.match(el.textContent, /SamFor Sam\. 4 events\. Can add and change events/);
+  assert.match(el.textContent, /MayaIt isn't shared with the frame any more\./);
+  press("Try again");
+  await soon();
+  press("Change the key");
+  press("Remove the key");
+  assert.match(el.textContent, /aren't updated any more.*Nothing is deleted in Google/s);
+  press("Remove the key");
+  await soon();
+  assert.deepEqual(sent.map((s) => s.path), ["refresh", "google-forget"]);
+});
+
+const swim = { id: "s1.d1", cal: "g1", title: "Swimming", start: "2027-01-12T17:00", end: "2027-01-12T18:00", repeats: true, more: true };
+/** The full page of a family whose calendars are in Google too. */
+async function googlePage(t, plans, { answers = {}, one = {} } = {}) {
+  const sent = [], asks = [];
+  const call = async (path, body) => {
+    if (body) { sent.push({ path, body: JSON.parse(JSON.stringify(body)) }); const said = answers[path]?.(body) ?? { ok: true, plan: { ...cake, ...body, id: body.id ?? "new" } }; if (said instanceof Error) throw said; return said; }
+    if (path === "for") return [{ ...groups[0], saves: [{ cal: "g1", name: "Sam's calendar" }, { cal: "g3", name: "Sam's work" }] }, groups[1]];
+    if (path.startsWith("plan?")) { asks.push(path); return { place: null, notes: null, plan: { ...cake, id: "s1.d1", rev: "\"7\"", ...one } }; }
+    return { today: "2027-01-12", timezone: "UTC", groups, calendars: [keptCalendar, { ...inGoogle, name: "Sam's calendar", google: true, change: true }, { ...inGoogle, id: "g2", name: "Maya's calendar", google: true }], plans, any: true, loading: false };
+  };
+  const page = await show(t, "page", undefined, { call, opened: { visit: ++visit } });
+  return { ...page, sent, asks, bad: () => page.el.querySelector("#bad").textContent, value: (id) => page.el.querySelector(`#${id}`).value };
+}
+
+test("a new event goes to the calendar of whoever it's for, unless someone chooses only this frame", async (t) => {
+  /** Adds one, pressing these in the form. Gives where it went, and what the form said. */
+  const add = async (...presses) => {
+    const { el, press, type, sent } = await googlePage(t, []);
+    press("Add an event");
+    await soon();
+    type("title", "Dentist");
+    for (const label of presses) press(label);
+    const text = el.textContent;
+    press("Save");
+    await soon();
+    return [sent[0].body.cal, text];
+  };
+  const [first, text] = await add("Sam");
+  assert.equal(first, "g1");
+  assert.match(text, /Where should it be saved\?Google: Sam's calendarGoogle: Sam's workOnly on this frame.*saved in Google, in the calendar Sam's calendar\./s);
+  assert.equal((await add("Sam", "Google: Sam's work"))[0], "g3");
+  const [kept, words] = await add("Sam", "Only on this frame");
+  assert.equal(kept, undefined);
+  assert.match(words, /doesn't go to anyone's Google/);
+  const [everyone, none] = await add("Sam", "Google: Sam's work", "Everyone");
+  assert.equal(everyone, undefined, "someone else's choice doesn't stay");
+  assert.doesNotMatch(none, /Where should it be saved/);
+});
+
+test("when Google can't be reached the form stays, and trying again is the same event", async (t) => {
+  const { press, type, sent, bad, value } = await googlePage(t, [], { answers: { "add-plan": () => new Error("Google can't be reached right now.") } });
+  press("Add an event");
+  await soon();
+  type("title", "Dentist");
+  press("Sam");
+  press("Save");
+  await soon();
+  assert.deepEqual([bad(), value("title")], ["Google can't be reached right now.", "Dentist"]);
+  press("Save");
+  await soon();
+  assert.ok(sent[0].body.once, "it has a name of its own");
+  assert.equal(sent[0].body.once, sent[1].body.once);
+  press("Cancel");
+});
+
+test("changing a repeating event in Google: only this day, or all of them", async (t) => {
+  const one = await googlePage(t, [swim]);
+  one.press("Swimming");
+  assert.match(one.el.textContent, /Saved in Google, in the calendar Sam's calendar\./);
+  one.press("Change");
+  assert.match(one.el.textContent, /Change only this day, or all of them\?/);
+  one.press("Only this day");
+  await soon();
+  assert.match(one.asks.at(-1), /&edit=day$/);
+  assert.equal(one.el.querySelector("#repeat"), null);
+  one.type("title", "Race");
+  one.press("Save");
+  await soon();
+  assert.deepEqual(one.sent, [{ path: "change-plan", body: { title: "Race", id: "s1.d1", near: null, only: true, rev: "\"7\"", cal: "g1" } }]);
+
+  const all = await googlePage(t, [swim], { one: { id: "s1", repeat: "weekly", weekdays: [2], guests: true } });
+  all.press("Swimming");
+  all.press("Change");
+  all.press("All of them");
+  await soon();
+  assert.match(all.asks.at(-1), /&edit=all$/);
+  assert.match(all.el.textContent, /guests/);
+  assert.doesNotMatch(all.el.querySelector("#repeat").textContent, /Doesn't repeat/);
+  all.press("Cancel");
+});
+
+test("a rule or notes that don't fit here aren't in the form, and stay as they are", async (t) => {
+  const { el, press, type, sent } = await googlePage(t, [swim], { one: { id: "s1", own: true, notesStay: true } });
+  press("Swimming");
+  press("Change");
+  press("All of them");
+  await soon();
+  assert.deepEqual(["#from-day", "#repeat", "#notes"].map((id) => el.querySelector(id)), [null, null, null]);
+  assert.match(el.textContent, /in Google/);
+  type("title", "Laps");
+  press("Save");
+  await soon();
+  assert.deepEqual(Object.keys(sent[0].body).sort(), ["cal", "id", "near", "rev", "title"]);
+});
+
+test("someone changed the same event in Google: that's told, and saving again is a choice", async (t) => {
+  const theirs = { title: "Small cake", group: "person:1", start: "2027-01-12T17:00", end: "2027-01-12T18:00", place: "Ana's", id: "s1.d1", rev: "\"9\"" };
+  let times = 0;
+  const { press, type, sent, bad, value } = await googlePage(t, [{ ...swim, title: "Cake", repeats: false }], { answers: { "change-plan": () => (times++ ? undefined : { ok: true, conflict: theirs }) } });
+  press("Cake");
+  press("Change");
+  await soon();
+  type("title", "Big cake");
+  press("Save");
+  await soon();
+  assert.match(bad(), /changed this event in Google.*“Small cake”/);
+  assert.deepEqual([value("title"), value("place")], ["Big cake", "Ana's"], "what wasn't touched here is theirs");
+  press("Save");
+  await soon();
+  assert.deepEqual(sent[1].body, { title: "Big cake", id: "s1.d1", near: null, rev: "\"9\"", cal: "g1" });
+});
+
+test("what can't be changed in Google from here has no buttons for it", async (t) => {
+  const { el, press, button } = await googlePage(t, [{ ...swim, id: "x1", title: undefined, fixed: true, repeats: false }, { ...swim, id: "x2", cal: "g2", title: "Yoga", repeats: false }]);
+  press("Busy");
+  assert.deepEqual([button("Change"), button("Remove")], [undefined, undefined]);
+  press("Yoga");
+  assert.deepEqual([button("Change"), button("Remove")], [undefined, undefined]);
+  assert.match(el.textContent, /can only be changed there/);
+});
+
+test("a screen that's on says so every few minutes, only when there's a calendar in Google", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.parse("2027-01-12T10:00Z") });
+  for (const [google, times] of [[true, 2], [undefined, 0]]) {
+    let heard = 0;
+    const call = async (path) => { if (path === "here") heard++; return { today: "2027-01-12", timezone: "UTC", groups, calendars: [{ ...inGoogle, google }], plans: [], any: true, loading: false }; };
+    const { away } = await show(t, "standard", undefined, { call });
+    for (let i = 0; i < 20; i++) t.mock.timers.tick(30_000);
+    assert.equal(heard, times, `in ten minutes, ${google ? "with" : "without"} one`);
+    away();
+  }
 });

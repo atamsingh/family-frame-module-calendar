@@ -1297,13 +1297,13 @@ function mountPage(el, frame) {
    */
   function write(plan = null, cal = null, { only = false, google = null } = {}) {
     if (frame.example) return;
-    if (!writing || writing.id !== plan?.id || Date.now() - writing.at > DRAFT || !writing.touched) {
-      const day = plan ? null : dayText(dayNow(feed.data?.today ?? 0)), only = quiet.groups.size === 1 ? [...quiet.groups][0] : null;
+    if (!writing || writing.id !== plan?.id || writing.only !== only || Date.now() - writing.at > DRAFT || !writing.touched) {
+      const day = plan ? null : dayText(dayNow(feed.data?.today ?? 0)), chosen = quiet.groups.size === 1 ? [...quiet.groups][0] : null;
       const [fromDay, from] = (plan?.start ?? day).split("T"), [toDay, to] = (plan?.end ?? day).split("T");
       // A new one is at the next whole hour, today, or else in the morning.
       const next = Math.floor((feed.now() % DAY) / 60) + 1, hour = !plan && dayNow(feed.data.today) === feed.data.today && next < 23 ? next : 9, clock = (n) => `${String(n).padStart(2, "0")}:00`;
       writing = {
-        at: Date.now(), touched: false, id: plan?.id, cal, near: plan?.day ?? null, title: plan?.title ?? "", group: plan?.group ?? only, whole: !!plan && !from,
+        at: Date.now(), touched: false, id: plan?.id, cal, near: plan?.day ?? null, title: plan?.title ?? "", group: plan?.group ?? chosen, whole: !!plan && !from,
         fromDay, from: from ?? clock(hour), toDay, to: to ?? clock(hour + 1), repeat: plan?.repeat ?? "never", weekdays: plan?.weekdays ?? [], until: plan?.until ?? "", place: plan?.place ?? "", notes: plan?.notes ?? "",
         only, google, rev: plan?.rev, own: !!plan?.own, notesStay: !!plan?.notesStay, guests: !!plan?.guests, where: null, once: plan ? null : `${Date.now()}${Math.random()}`,
       };
