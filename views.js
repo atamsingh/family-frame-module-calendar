@@ -1466,7 +1466,11 @@ function mountPage(el, frame) {
   /** A plan's details, with Change and Remove for what's kept here. The same plan of two people is one line, and two plans. */
   function told(data, p, heading) {
     // Someone who opens the last plan on the screen should see all of it, buttons too.
-    const reveal = () => { if (at.reveal === p.key) (box.closest?.(".plan") ?? box).scrollIntoView({ block: "nearest" }); };
+    const reveal = () => {
+      if (at.reveal !== p.key) return;
+      (box.closest?.(".plan") ?? box).scrollIntoView({ block: "nearest" });
+      if (at.sure || at.which) box.querySelector(".change")?.scrollIntoView({ block: "nearest" }); // on a phone, all of it may not fit
+    };
     const box = detailsOf(frame, words, data, p, { heading, page: true, loaded: () => { reveal(); at.reveal = null; } }), mine = p.parts.filter((x) => x.change);
     setTimeout(reveal);
     if (!mine.length || frame.example) return box;
