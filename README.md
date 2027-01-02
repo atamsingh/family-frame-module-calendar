@@ -1,7 +1,7 @@
 # Calendar
 
-Your calendars on the wall, for [Family Frame](https://github.com/atamsingh/family-frame). See who's busy and when, or a month, a few
-days or a list. It shows Google calendars and saves events in them, reads Apple, Outlook and any other calendar with a private iCal
+Your calendars on the wall, for [Family Frame](https://github.com/atamsingh/family-frame). See who's busy and when, or a month,
+a week, a few days or a list. It shows Google calendars and saves events in them, reads Apple, Outlook and any other calendar with a private iCal
 link, and keeps events on the frame if you like.
 
 ![The full page, by day and at night](docs/page.png)
@@ -19,17 +19,34 @@ You get the newest version, pinned: it won't change until you choose to. Then **
 
 ## Add an event
 
-On the full page, choose a day and press **Add an event**. It can be for someone in the family, a group or everyone, and it can repeat.
+On the full page, press **Add an event**. It works by touch alone: press a title your family used before, a face, a day, and minus or plus
+for the time. Hold those to go faster, or press the time itself to choose any other one. The line at the bottom reads it all back before you
+save.
 
 ![Adding an event](docs/plan.png)
 
-- **Where it's saved:** in the Google calendar of whoever it's for, when the frame may add events there. Or choose **Only on this
-  frame**: then it shows in every view here, but in nobody's Google or Apple calendar.
-- **To change or remove it**, tap it on the full page. If it repeats, choose **Only this day** or **All of them**.
+- **For** someone in the family, a group or everyone. **Once**, or every day, week, 2 weeks, month or year, on the weekdays you choose and
+  until a day you choose.
+- **Where it's kept** goes by itself: in the Google calendar of whoever it's for, when the frame may add events there. When there's a choice,
+  it's in the small buttons under the faces. Kept only on this frame, it shows in every view here, but in nobody's Google or Apple
+  calendar.
+- **To change or remove it**, tap it on the full page, and then the pencil or the bin. If it repeats, choose **Only this day** or
+  **All of them**.
 - **If Google can't be reached**, the form stays and says so. An event is never quietly saved somewhere else.
-- **Events from a link can only be changed in their own calendar.** Tap one to see which.
+- **Events from a link can only be changed in their own calendar**, so those have no pencil.
 - Every month on the 31st: kept on the frame, that's the last day of shorter months. In Google, those months are skipped. The form says
   so. And 29 February, kept on the frame, is 28 February in other years.
+
+The small mark next to a name in an event's details says where it's kept:
+
+| Mark | |
+|---|---|
+| A G in a circle | In Google |
+| A picture frame | Only on this frame |
+| A link | From a calendar with a private link |
+| A clock | Regular hours |
+
+The titles to press are ones from your own calendars. Events that show as "Busy" are never among them.
 
 ### With Claude or another assistant
 
@@ -114,6 +131,9 @@ Google either: your frame only signs its questions with it. Once it's in your fr
 
 Work and school accounts often don't allow sharing with someone outside, or making a key.
 
+The basics were used with the real Google: the key, sharing, and seeing and adding an event. The rest was only tried with the pretend one
+that's [in here](#change-it).
+
 ### Other calendars, with a private link
 
 Your frame only reads these. It works for Google calendars too, if you'd rather not make a key.
@@ -135,18 +155,29 @@ Drag a tile's corner to any size from the smallest to the largest. It shows more
 
 | View | From, to | What it shows |
 |---|---|---|
-| Compact | 4x2 to 24x12 | Who's busy today, and until when. A small tile says it in words, a larger one has a bar for everyone, and then tomorrow too. With one person, each day has its own bar. Tap an event to see what it is, or an empty spot to see how long someone is free |
-| Standard | 3x3 to 24x20 | A month, a few days with hours, or a list. A month has the events in it, or next to it when they don't fit. A low tile, or a very busy day, has each day's events as a list instead of hours. Tap an event for its details, or a day for its page |
-| Page | Full page | The month, and the events of the day you tap. **Show in calendar** puts everyone's day next to each other. **Add an event** is here too |
+| Compact | 4x2 to 24x12 | A small tile has the next event, large. A wider one has today on a line for everyone: what's past is paler, and there's a mark at now. Then tomorrow too, when there's room. With one person, each day has its own line. Tap an event to see what it is, or an empty spot to see how long someone is free |
+| Standard | 3x3 to 24x20 | A month, a week, a few days with hours, or a list. A month has names in everyone's colour when they fit, or a mark for everyone who has something, with what's next beside it. A week is seven days from today, next to each other or as a list. Tap an event for its details, or a day for its page |
+| Page | Full page | A month or a week, with what's next. Tap a day for its events |
 
-Compact leaves out whole days, events marked as free, and calendars that don't count.
+Compact leaves out whole days, events marked as free, and calendars that don't count. That's only for its lines: the next event can be any.
+
+### The full page
 
 ![The full page on a wide screen](docs/wide.png)
 
+![A week](docs/week.png)
+
 ![A day, with everyone next to each other](docs/day.png)
 
-The buttons above the month show only some people or groups, or switch off single calendars. That's for a quick look: after two
-minutes without a touch, everything is back.
+![On a phone, by day and at night](docs/phone.png)
+
+- **The row of months** goes from this one to twelve months ahead. The arrow on the left goes back a year, and **Today** comes back. Or
+  swipe the month.
+- **Google and links are read from 2 months back to 13 months ahead.** Outside of that, the page says that they aren't loaded. Events that
+  are kept on the frame show in any month.
+- **The button with columns**, next to a day's name, puts everyone's day next to each other.
+- **The faces at the top** show only those people or groups. **Calendars**, which is there when someone has more than one, switches off
+  single ones. That's for a quick look: after two minutes without a touch, everything is back.
 
 ## Settings
 
@@ -154,7 +185,7 @@ Each one on the wall has its own.
 
 | Setting | |
 |---|---|
-| Look | For Standard: month, days with hours, or a list |
+| Look | For Standard: month, week, days with hours, or a list |
 | People and groups | Whose events it shows. Empty shows all of them. The full page always starts with everyone |
 | First day of the week | What's usual on this screen, or Sunday, Monday or Saturday |
 | Hours | Same as this screen, 12 hour or 24 hour |
@@ -175,13 +206,14 @@ Each one on the wall has its own.
 
 | | |
 |---|---|
+| **Titles to press** | Worked out when someone adds an event, from what's in your calendars. Not saved anywhere |
 | **The links** | Kept by your frame, encrypted. They're used to read the calendar, and never sent to a screen, shown again or written in a log |
 | **The Google key** | Kept by your frame, encrypted. From the file it only takes the account's address, the key and the key's number. It's never sent to a screen, shown again or written in a log |
 | **Events from Google and from links** | In your frame's memory, from 2 months back to 13 months ahead. They're read again after a restart, and never saved |
 | **Events you save in Google** | In that Google calendar, like any other. Not on your frame |
 | **Events only on this frame** | Saved in your frame, for up to 5000 events. If you go back to version 1.0.0 they're hidden, and they're back when you update |
 | **To the services** | Your frame asks each calendar's own service for it. For Google calendars that's only `oauth2.googleapis.com` and `www.googleapis.com`, whatever other addresses are in the key file. Nobody else is asked anything |
-| **What your frame sends** | Up to about 45 MB a month for events, with five calendars and two screens that show three tiles each. That's if something changes at every check, so usually less. Each Google calendar adds an estimated 40 to 50 MB a month with a screen that's always on, mostly for asking what's new. A free host has about 5 GB |
+| **What your frame sends** | Up to about 45 MB a month for events, with five calendars and two screens that show three tiles each. That's if something changes at every check, so usually less. Each Google calendar adds an estimated 40 MB a month with a screen that's always on. That's for asking what's new, and most of it is the proof, each time, that the frame may ask. A free host has about 5 GB |
 
 - Only `https` links work, and only to addresses on the internet. A calendar on your own network can't be added.
 - Anyone who's signed in to your frame can add, change and remove calendars and events here, but can't see a link or the key.
@@ -222,7 +254,11 @@ repeats is called `<id>.<day>`. In the code, an event is a plan.
 
 **Calendars you can change:** the page and the assistants add, change and remove events through `writable` in `server.js`. It has an entry
 for this frame and one for each Google calendar the frame may change. Another kind of calendar would be one more, with its secret in
-`rails.secrets`. Views show **Change** and **Remove** for every calendar that says `change: true`, except for events with `fixed: true`.
+`rails.secrets`. Views show a pencil and a bin for every calendar that says `change: true`, except for events with `fixed: true`. The mark for
+where it's kept is in `homeOf` and `HOMES` in `views.js`.
+
+**What goes where in a tile** is worked out by functions that only think, like `fitMonth`, `fitWeek`, `fitCards` and `placeNames`, and the
+tests check them in every size.
 
 **When Google changes its pages:** each step and each drawing in the guides is a small function near the end of `views.js`, under "The two
 guides".
@@ -233,7 +269,7 @@ To redo the pictures, run this in a copy of the Family Frame repo:
 npm run pictures -- ../family-frame-module-calendar
 ```
 
-`wide.png`, `day.png`, `plan.png` and `setup.png` are from a real frame with the made-up family.
+`wide.png`, `week.png`, `day.png`, `plan.png` and `setup.png` are from a real frame with the made-up family.
 
 To release a version, change `version` in `module.json`, commit, and tag the commit with the same number, like `v1.1.0`.
 
