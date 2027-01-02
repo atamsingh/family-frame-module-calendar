@@ -412,6 +412,13 @@ const BASE = `
   .large-title { font: 700 1em/1.12 var(--font-display); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow-wrap: anywhere; padding: .08em .1em .22em; margin: -.08em -.1em -.22em; }
   .large-meta { display: grid; color: var(--dim); } .large-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+  .agenda { height: 100%; min-height: 0; display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: 0 1.2em; } .agenda.lists { gap: 0 .8em; } .agenda > div { min-width: 0; } .agenda.lists > div + div { box-shadow: -.4em 0 0 -.4em, -.42em 0 0 -.38em var(--line); }
+  .head3 { display: flex; align-items: flex-end; max-width: 100%; padding: 0 .2em .12em; border-radius: .3em; min-width: 0; } .head3 b { font: 700 1.05em/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .head3.today b { color: var(--accent); } .agenda > div > .head3:first-child, .part1:first-child > .head3 { align-items: center; }
+  .line1 { width: 100%; min-width: 0; display: flex; align-items: center; gap: .5em; padding: 0 .25em; border-radius: .3em; line-height: 1.25; white-space: nowrap; } .line1 .faces { font-size: .8em; } .line1 b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; } .t1 { flex: none; color: var(--dim); font-size: .84em; } .soonest .t1 { color: var(--accent); font-weight: 700; }
+  .and1 { display: block; height: 1.35em; padding: 0 .29em; font-size: .9em; line-height: 1.35; color: var(--dim); white-space: nowrap; } .part1 { display: block; width: 100%; border-radius: .4em; }
+  .nextlines { width: 100%; align-self: start; display: grid; grid-auto-flow: column; grid-template: repeat(var(--rows), auto) / repeat(var(--columns), minmax(0, 1fr)); gap: 0 .9em; border-radius: .4em; } .plus1 { flex: none; padding: 0 .4em; border-radius: .7em; background: color-mix(in srgb, var(--ink) 9%, transparent); font-size: .84em; line-height: 1.5; }
+  .small1 { height: 100%; display: grid; gap: .3em; } .small1.beside { gap: .9em; } .small1.beside .nextlines { align-self: center; } .small1.beside .hero1 { padding-right: .6em; border-right: 1px solid var(--line); border-radius: 0; } .small1:not(.beside) .nextlines { border-top: 1px solid var(--line); border-radius: 0; } .small1 > * { min-width: 0; min-height: 0; }
+
   .weeks { height: 100%; min-height: 0; display: grid; grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
   .names { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); color: var(--dim); font-size: .8em; line-height: 1.5; text-align: center; }
   .week { position: relative; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); border-top: 1px solid var(--line); }
@@ -430,11 +437,12 @@ const BASE = `
   .col7 { display: flex; flex-direction: column; padding-top: .35em; border-radius: .7em; overflow: hidden; } .col7.today { background: var(--field); } .col7.chosen { box-shadow: inset 0 0 0 .13em var(--accent); } .col7.unknown .head7 { opacity: .4; }
   .head7 { display: grid; justify-items: center; align-content: start; line-height: 1.2; } .head7 span { color: var(--dim); font-size: .88em; white-space: nowrap; } .head7 b { font: 700 1.55em/1.15 var(--font-display); } .today > .head7 b { color: var(--accent); }
   .col7 > .head7 { flex: none; height: 3.15em; }
+  .low .head7 { display: flex; justify-content: center; align-items: baseline; gap: .35em; height: 1.7em; } .low .head7 b { font-size: 1.15em; }
   .box7 { flex: none; margin: 0 .14em .28em; padding: .31em .25em .31em .45em; border-radius: .55em; line-height: 1.12; overflow: hidden; } .box7 span { display: block; font-size: .85em; line-height: 1.2; white-space: nowrap; } .box7 b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .box7.two b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; } .box7.over { opacity: .55; }
   .seven .bar1 { font-size: .95em; height: 1.58em; line-height: 1.58em; padding-block: 0; border-radius: .5em; } .seven .plus { font-size: .88em; line-height: 1.3; }
   .under7 { height: 100%; display: flex; flex-direction: column; overflow: hidden; } .row7 { flex: 1 0 auto; display: grid; grid-template-columns: 3em minmax(0, 1fr); gap: .6em; align-items: center; } .row7 + .row7 { border-top: 1px solid var(--line); } .row7 .head7 b { font-size: 1.3em; line-height: 1.1; } .row7 .head7 span { font-size: .8em; }
-  .flat .row7 { grid-template-columns: 4.3em minmax(0, 1fr); } .flat .head7 { display: flex; gap: .35em; align-items: baseline; justify-content: space-between; } .flat .head7 b { font-size: 1.1em; } .flat .lines7 { padding-block: .1em; }
+  .flat .row7 { grid-template-columns: 4.3em minmax(0, 1fr); } .flat .head7 { display: flex; gap: .35em; align-items: baseline; justify-content: space-between; } .flat .head7 b { font-size: 1.1em; } .slim7.flat .row7 { grid-template-columns: 3.5em minmax(0, 1fr); gap: .45em; } .flat .lines7 { padding-block: .06em; } .flat .lines7 > * { height: 1.42em; }
   .lines7 { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); padding-block: .25em; } .lines7 > * { display: flex; align-items: center; gap: .5em; height: 1.5em; line-height: 1.25; } .lines7 > div b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lines7 > div .dim { flex: none; font-size: .9em; } .lines7 .faces { font-size: .84em; }
 `;
 
@@ -500,8 +508,12 @@ export function timesAsLarge(scale, fullest, least = 0) {
 /** What someone wants of a tile's letters. `em` is how large they usually are, in pixels, and `finger` is whether this screen is touched. */
 export const lettersFor = (scale = 1, em = 16, finger = false) => ({
   scale, em,
-  /** For letters that are `z` times `em`. On a phone they don't get smaller than can be read. */
-  times: (z, fullest) => timesAsLarge(scale, fullest, finger ? 13 / (z * em) : 0),
+  /** The smallest they get to show more, before anyone asks for others: still easy to read from a few metres. */
+  small: between(0.74, 17 / em, 1),
+  /** The same, as if nobody asked for others. */
+  get usual() { return scale === 1 ? this : lettersFor(1, em, finger); },
+  /** For letters that are `z` times `em`. They don't get smaller than can be read. */
+  times: (z, fullest) => timesAsLarge(scale, fullest, 13 / (z * em)),
   /** How high something to press is that's usually `h`, in letters of `z`: small letters don't make it harder to press. As high as it was, or as a finger needs. */
   press: (h, z) => (scale < 1 && finger ? Math.max(h, Math.min(34 / (z * em), h / scale)) : h),
   /** The same for what only comes when there's room for it. */
@@ -511,63 +523,177 @@ const USUAL = lettersFor();
 
 /**
  * What fits in a day or a column. Each of `items` has the heights it can have, the best one first. When they don't all fit at their lowest, the
- * last ones are left out, and `more` is the height of "+2 more". What room is left makes the first ones better. `hidden` is what was left out before.
+ * last ones are left out, and `more` is the height of "+2 more". What room is left makes the first ones better, after
+ * every one is at least as good as `whole` says. `hidden` is what was left out before.
  */
-export function stackIn(items, room, more, hidden = 0) {
+export function stackIn(items, room, more, hidden = 0, whole) {
   const low = items.map((i) => i.at(-1)), all = sum(low) + (hidden ? more : 0) <= room + 0.001;
   let shown = items.length, left = room - (hidden || !all ? more : 0);
   if (!all) for (shown = 0; shown < items.length && sum(low.slice(0, shown + 1)) <= left + 0.001; shown++);
   left -= sum(low.slice(0, shown));
-  const looks = low.slice(0, shown).map((h, i) => {
-    const look = items[i].findIndex((x) => x - h <= left + 0.001);
-    left -= items[i][look] - h;
+  let looks = low.slice(0, shown).map((_, i) => items[i].length - 1);
+  // First whole names for all of them, where that's asked, and then the rest.
+  for (const best of whole ? [whole, () => 0] : [() => 0]) looks = looks.map((now, i) => {
+    const look = items[i].findIndex((x, n) => n >= Math.min(now, best(i)) && x - items[i][now] <= left + 0.001);
+    left -= items[i][look] - items[i][now];
     return look;
   });
   return { looks, left: items.length - shown + hidden };
 }
 
-const CARD = { full: 5.3, narrow: 6.7, brief: 3.5, gap: 0.5, wide: 12.5 };
-/** How many cards of what's next go in some room, and how large. There are `many` events to choose from. */
-export function fitCards(wide, tall, many, letters = USUAL) {
-  const exactly = (z, least = 7.5) => {
-    const w = wide / z, t = tall / z, columns = between(1, Math.floor((w + CARD.gap) / (CARD.wide + CARD.gap)), 3), rows = (h) => Math.floor((t + CARD.gap) / (h + CARD.gap));
-    if (w < least) return null;
-    const full = Math.min(many, rows(w < 11 ? CARD.narrow : CARD.full) * columns), brief = Math.min(many, rows(CARD.brief) * columns);
-    // Two without their time say more than one with it.
-    if (full && (full > 1 || brief < 2)) return { z, columns: Math.min(columns, full), shown: full, brief: false };
-    return brief ? { z, columns: Math.min(columns, brief), shown: brief, brief: true } : null;
+const LINE = { high: 1.55, head: 1.9, more: 1.35, gap: 1.2, least: 12.5 };
+/**
+ * How what's coming goes in some room: one line for each event, under each other and then in more columns. `days` is how many lines each day has, and
+ * `heads` whether there's a line above each day. Letters are as large as they can be with everything there, or with the first `week` days, and
+ * then the rest of the room is for what comes after. A tile as high as it's wide has two columns at most, so that it stays calm. `press` is how high a line has to be to press it, and `need` how wide the longest one is.
+ */
+export function fitAgenda(days, wide, tall, letters = USUAL, { press = 0, heads = true, week = Infinity, most = 1.5, least = LINE.least, need = 0 } = {}) {
+  const all = sum(days), first = sum(days.slice(0, week));
+  const exactly = (z, room = tall) => {
+    const t = room / z, row = Math.max(LINE.high, press / z), head = heads ? Math.max(LINE.head, (press * 0.73) / z) : 0, list = days.map((n) => ({ head, items: Array(n).fill(row) }));
+    const made = (columns, high = t, split = false) => { const it = pack(list, high, columns, LINE.more, split); return { ...it, parts: it.columns, shown: sum(it.columns.flat().map((p) => p.to - p.from)) }; };
+    let best = null, columns = 1;
+    for (; columns <= Math.max(1, Math.min(Math.max(Math.ceil((wide / room) * 1.2), Math.floor(wide / z / 20)), Math.floor((wide / z + LINE.gap) / (least + LINE.gap)))); columns++) {
+      for (const split of columns > 1 ? [false, true] : [false]) { const it = made(columns, t, split); if (!best || it.shown > best.shown) best = { ...it, split, columns }; }
+      if (best.whole) break;
+    }
+    // Columns that are about as long as each other.
+    if (best.whole && best.columns > 1) for (let high = t - 0.5; high > 3; high -= 0.5) { const it = made(best.columns, high, best.split); if (!it.whole) break; best = { ...best, ...it, columns: best.columns }; }
+    return { z, row, head, columns: best.columns, parts: best.parts, shown: best.shown, whole: best.whole, used: best.used };
   };
-  const usual = sizesFrom(1.5).map((z) => exactly(z, CARD.wide)).find((it) => it && !it.brief && it.shown >= Math.min(many, 3)) ?? exactly(1) ?? { z: 1, columns: 1, shown: 1, brief: true };
+  const good = sizesFrom(Math.max(most, 1)).map((z) => exactly(z)).find((it) => it.whole), fullest = exactly(letters.small);
+  // Where lines are as high as a finger needs, smaller letters don't always make room for more. And a tile always says more than one three quarters as high.
+  const enough = good ? 0 : Math.min(fullest.shown, Math.max(first, exactly(letters.small, tall * 0.74).shown));
+  const usual = good ?? sizesFrom(1, letters.small).map((z) => exactly(z)).find((it) => it.shown >= enough && (wide / it.z + LINE.gap) / it.columns - LINE.gap >= need) ?? fullest;
   if (letters.scale === 1) return usual;
-  const times = letters.times(usual.z, (n) => { const it = exactly(usual.z * n); return !it ? -1 : (it.brief ? 100 : 0) + many - it.shown; });
-  return exactly(usual.z * times) ?? { ...usual, z: usual.z * times };
+  return exactly(usual.z * letters.times(usual.z, (n) => { const z = usual.z * n, it = exactly(z); return n > 1 && (wide / z < 8.5 || !it.shown) ? -1 : all - it.shown; }));
 }
 
-const DAYROW = { event: 1.5, around: 0.6, least: 2.75, flat: 1.75 };
+const NEXT = { hero: 4.5, wide: 10.5, line: 1.45, least: 11, gap: 0.9 };
 /**
- * How seven days go in a tile, with `counts` events each: next to each other when it's wide enough, or else under each other. Then `rows` says how
- * many lines each day gets, and days that don't fit at all are left out at the end. In a low tile a day's name and number are on one line: `flat`.
- * `press` is how high something to press has to be.
+ * What's next in a tile that's too small for days: the first event large, and a line for each of those after it, `many` in all. They're under it, or
+ * next to it when that shows more.
  */
-export function fitWeek(counts, wide, tall, letters = USUAL, press = 0) {
-  const columns = (z, least) => (wide / z / 7 >= least && tall / z >= 8 ? { look: "columns", z, rows: [], hidden: 0 } : null);
-  const list = (z) => { const it = days(z, DAYROW.least, DAYROW.around), flat = it.rows.length < 7 && wide / z >= 10.5 ? days(z, DAYROW.flat, 0.3) : it; return flat.rows.length > it.rows.length ? { ...flat, flat: true } : it; };
-  const days = (z, least, around) => {
-    const t = tall / z, low = Math.max(least, press / z), rows = counts.map((n) => Math.max(1, n)), high = () => sum(rows.map((n) => Math.max(low, n * DAYROW.event + around)));
-    while (high() > t + 0.001) {
+export function fitNext(many, wide, tall, letters = USUAL) {
+  const exactly = (z) => {
+    const w = wide / z, t = tall / z, rest = many - 1;
+    if (!rest) return { z, shown: 1, columns: 0, rows: 0, hero: [w, t] };
+    const under = Math.max(0, Math.floor((t - NEXT.hero - 0.3) / NEXT.line)), across = between(NEXT.wide, w * 0.4, 16), side = w - across - NEXT.gap, high = Math.floor(t / NEXT.line + 0.01);
+    const columns = side >= NEXT.least ? between(1, Math.floor((side + NEXT.gap) / (NEXT.least + NEXT.gap)), 4) : 0, beside = Math.min(rest, high * columns);
+    if (beside > Math.min(rest, under)) { const used = Math.min(columns, Math.ceil(beside / high)), rows = Math.min(high, Math.ceil(beside / used)); return { z, shown: 1 + beside, beside: true, columns: used, rows, line: Math.min(t / rows, 2), hero: [across, t] }; }
+    const rows = Math.min(rest, under), line = rows ? between(NEXT.line, (t - NEXT.hero - 0.3) / rows, 1.8) : 0;
+    return { z, shown: 1 + rows, columns: 1, rows, line, hero: [w, rows ? t - 0.3 - rows * line : t] };
+  };
+  const large = between(1, Math.min(wide / 15, tall / 8.5), 1.6), usual = (many > 1 ? sizesFrom(large, letters.small).map(exactly).find((it) => it.shown === many) : exactly(large)) ?? exactly(letters.small);
+  if (letters.scale === 1) return usual;
+  return exactly(usual.z * letters.times(usual.z, (n) => { const z = usual.z * n; return wide / z < 8 || tall / z < 4.4 ? -1 : many - exactly(z).shown; }));
+}
+
+const DAYROW = { event: 1.5, around: 0.6, least: 2.75, flat: 1.6, close: 1.42 };
+/** How many lines each of seven days gets under each other, in letters. Days that don't fit at all are left out at the end. With `today`, the first day is the first one to be shorter. */
+function weekRows(counts, wide, tall, press, today) {
+  const days = (flat) => {
+    const event = flat ? DAYROW.close : DAYROW.event, around = flat ? 0.18 : DAYROW.around, low = Math.max(flat ? DAYROW.flat : DAYROW.least, press), rows = counts.map((n) => Math.max(1, n)), high = () => sum(rows.map((n) => Math.max(low, n * event + around)));
+    while (high() > tall + 0.001) {
       const most = Math.max(...rows);
-      if (most > 1 && most * DAYROW.event + around > low) rows[rows.lastIndexOf(most)]--;
+      if (today && rows[0] > 2) rows[0]--;
+      else if (most > 1 && most * event + around > low) rows[rows.lastIndexOf(most)]--;
       else if (rows.length > 1) rows.pop();
       else break;
     }
-    return { look: "list", z, rows, hidden: sum(counts) - sum(rows.map((n, i) => Math.min(n, counts[i]))) };
+    return { rows, ...(flat && { flat }), hidden: sum(counts) - sum(rows.map((n, i) => Math.min(n, counts[i]))) };
   };
-  const all = (it) => it.look === "columns" || (it.rows.length === 7 && !it.hidden);
-  const usual = sizesFrom(1.5).map((z) => columns(z, z > 1 ? 5.6 : 4.4)).find(Boolean) ?? sizesFrom(1.6).map((z) => (wide / z >= 14 ? list(z) : null)).find((it) => it && all(it)) ?? list(1);
+  const it = days(false), flat = (it.hidden || it.rows.length < 7) && wide >= 10 ? days(true) : it;
+  return flat.rows.length > it.rows.length || (flat.rows.length === it.rows.length && flat.hidden < it.hidden) ? flat : it;
+}
+/**
+ * How seven days go in a tile, with `counts` events each: next to each other when it's wide enough, or else under each other. Then `rows` says how
+ * many lines each day gets. In a low tile a day's name and number are on one line: `flat`. `press` is how high something to press has to be, and
+ * `full(z)` says whether letters of that size leave nothing out, next to each other or in a list.
+ */
+export function fitWeek(counts, wide, tall, letters = USUAL, press = 0, full = () => true) {
+  const columns = (z, least) => (wide / z / 7 >= least && tall / z >= 8 ? { look: "columns", z, rows: [], hidden: 0 } : null), list = (z) => ({ look: "list", z, ...weekRows(counts, wide / z, tall / z, press / z) });
+  const all = (it) => it.rows.length === 7 && !it.hidden;
+  const usual = (columns(1, 4.4) && (sizesFrom(1.5).map((z) => columns(z, z > 1 ? 5.6 : 4.4)).find((it) => it && full(it.z)) ?? sizesFrom(1, letters.small).map((z) => columns(z, 4.4)).find((it) => full(it.z)) ?? columns(letters.small, 4.4)))
+    || (sizesFrom(1.4).map((z) => (z === 1 || full(z, true) ? list(z) : null)).find((it) => it && all(it)) ?? sizesFrom(1, letters.small).map(list).find(all) ?? list(letters.small));
   if (letters.scale === 1) return usual;
   const exactly = (z) => (usual.look === "columns" && columns(z, 4.2)) || list(z);
-  const fullest = (n) => { const it = exactly(usual.z * n); return it.look === "list" && (wide / it.z < 9.5 || tall / it.z < DAYROW.least) ? -1 : (it.look === usual.look ? 0 : 1) + (7 - (it.rows.length || 7)) * 50 + it.hidden; };
+  const fullest = (n) => { const it = exactly(usual.z * n); return it.look === "list" && (wide / it.z < 8.2 || tall / it.z < DAYROW.flat) ? -1 : (it.look === usual.look ? 0 : 1) + (7 - (it.rows.length || 7)) * 50 + it.hidden; };
   return exactly(usual.z * letters.times(usual.z, fullest));
+}
+
+const SPLIT = { wide: 40, tall: 27, gap: 0.9, side: 2.9, each: 5.2 };
+/**
+ * A week on the left and one day by the hour on the right, in a tile with room for both, or else null. `people` is how many columns that day would
+ * like: when those would be too narrow to read, everyone's events are next to each other in one, and `columns` is 0.
+ */
+export function fitSplit(counts, people, wide, tall, letters = USUAL, press = 0) {
+  const exactly = (z, w, t) => {
+    if (wide / z < w || tall / z < t) return null;
+    const left = between(15.5, (wide / z) * 0.42, 21), right = wide / z - left - SPLIT.gap, each = (right - SPLIT.side) / Math.max(1, people);
+    return { z, left, right, each, columns: each >= SPLIT.each ? people : 0, ...weekRows(counts, left, tall / z, press / z, true) };
+  };
+  const roomy = (it) => it && it.rows.length === 7 && !it.hidden && it.columns === people && it.each >= 5.6 && tall / it.z >= 32;
+  const usual = sizesFrom(1.5, letters.small).map((z) => exactly(z, SPLIT.wide, SPLIT.tall)).find(roomy) ?? exactly(letters.small, SPLIT.wide, SPLIT.tall);
+  if (!usual || letters.scale === 1) return usual;
+  return exactly(usual.z * letters.times(usual.z, (n) => { const it = exactly(usual.z * n, 31, 19); return it?.rows.length === 7 ? it.hidden : -1; }), 0, 0);
+}
+
+/**
+ * Events of one day over each other, like cards: one that starts a good while after another (`near` minutes, so that the name of the one behind can
+ * be read) lies on top of it, a step to the right. Only what starts at about the same time is next to each other. Each gets `at` which of `of`
+ * lanes it's in, how many it lies on (`depth`), and for how many minutes nothing is on it (`clear`).
+ */
+export function layersOf(plans, near = 45, shortest = 25, deepest = 2) {
+  const out = [];
+  let group = [], until = -Infinity;
+  const place = (of) => {
+    const lanes = Array.from({ length: of }, () => []);
+    for (const p of group) {
+      const tops = lanes.map((l) => l.filter((s) => s.to > p.from)), free = tops.findIndex((l) => !l.length);
+      const on = free >= 0 ? free : tops.map((l, i) => i).filter((i) => tops[i].every((s) => s.depth < deepest && p.from - s.plan.from >= near)).sort((a, b) => tops[a].length - tops[b].length)[0];
+      if (on === undefined) return null;
+      for (const s of tops[on]) s.clear = Math.min(s.clear, p.from - s.plan.from);
+      const to = Math.max(p.to, p.from + shortest);
+      lanes[on].push({ plan: p, at: on, of, depth: tops[on].length ? Math.max(...tops[on].map((s) => s.depth)) + 1 : 0, to, clear: to - p.from });
+    }
+    return lanes.flat();
+  };
+  const close = () => { for (let of = 1, made = null; group.length && !made; of++) if ((made = place(of))) out.push(...made); group = []; };
+  for (const p of [...plans].sort((a, b) => a.from - b.from || b.to - a.to)) {
+    if (p.from >= until) { close(); until = -Infinity; }
+    group.push(p);
+    until = Math.max(until, p.to, p.from + shortest);
+  }
+  close();
+  return out.sort((a, b) => a.plan.from - b.plan.from || a.at - b.at);
+}
+
+/**
+ * How wide each of some days is next to each other in `wide`, when they need at least `needs`: as many of them as fit, and what's left is shared.
+ * One that needs more is wider, so that its words stay whole.
+ */
+export function shareDays(needs, wide, least) {
+  const real = needs.map((n) => Math.max(least, n));
+  let count = real.length;
+  while (count > 1 && sum(real.slice(0, count)) > wide) count--;
+  const some = real.slice(0, count);
+  // First everyone gets the same, as far as that's enough for those that need less.
+  let each = wide / count, rest = some;
+  for (let i = 0; i < count; i++) { const large = rest.filter((n) => n > each); if (!large.length) break; each = (wide - sum(some.filter((n) => n > each))) / Math.max(1, some.filter((n) => n <= each).length); }
+  return some.map((n) => (count === 1 ? wide : Math.max(n, Math.max(0, each))));
+}
+
+/** Days next to each other, each with its own list of `counts` lines: as many as fit, and then as large as they go with everything there. */
+export function fitLists(counts, wide, tall, letters = USUAL, press = 0, need = 0) {
+  const exactly = (z, least = 10.4) => {
+    const across = between(1, Math.floor((wide / z + 0.8) / least), counts.length), row = Math.max(LINE.high, press / z), head = Math.max(LINE.head, (press * 0.73) / z);
+    const parts = counts.slice(0, across).map((n, day) => pack([{ head, items: Array(Math.max(1, n)).fill(row) }], tall / z, 1, LINE.more).columns[0].map((p) => ({ ...p, day })));
+    return { z, across, row, head, parts, left: sum(parts.map((p) => p[0]?.left ?? 1)) };
+  };
+  const most = exactly(letters.small), usual = sizesFrom(1.3, letters.small).map((z) => exactly(z)).find((it) => it.across === most.across && !it.left && (wide / it.z + 0.8) / it.across - 0.8 >= need) ?? most;
+  if (letters.scale === 1) return usual;
+  return exactly(usual.z * letters.times(usual.z, (n) => { const it = exactly(usual.z * n, 9.4); return n > 1 && (wide / it.z < 9 || it.parts.some((p) => !p.length)) ? -1 : (usual.across - it.across) * 20 + it.left; }), 9.4);
 }
 
 /**
@@ -611,10 +737,10 @@ function linesIn(text, wide, font) {
   return lines;
 }
 /** How much smaller a name has to be for its longest word to fit on a line, and not less than can be read. */
-const squeeze = (text, wide, font) => between(0.74, (wide * 0.96) / Math.max(...text.split(/\s+/).map((w) => widthOf(w, font))), 1);
+const squeeze = (text, wide, font, least = 0.74) => between(least, (wide * 0.96) / Math.max(...text.split(/\s+/).map((w) => widthOf(w, font))), 1);
 /** In one line or two: a word that's longer than a line is cut there, because it would break anywhere. */
-const foldsIn = (text, wide, font) => {
-  const em = squeeze(text, wide, font), line = (wide / em) * 0.97; // a hair less than there is, as browsers round their letters
+const foldsIn = (text, wide, font, least) => {
+  const em = squeeze(text, wide, font, least), line = (wide / em) * 0.97; // a hair less than there is, as browsers round their letters
   return /\s/.test(text.trim()) && linesIn(text, line, font) > 1 && text.split(/\s+/).every((w) => widthOf(w, font) <= wide / em + 0.01) ? 2 : 1;
 };
 const fontOf = (root) => getComputedStyle(root).fontFamily ?? "sans-serif";
@@ -638,13 +764,15 @@ export function fitCompact(wide, tall, n, letters = USUAL) {
     const each = (t - head) / (per * days);
     return each >= row ? { look, z, days, row: each, title: head > 0, line } : null;
   };
-  const looks = (z) => (wide / z >= 28 || (z === 1 && wide >= 18) ? [["beside", wide / z >= 32 ? 1.65 : TWO, TWO]] : []).concat(wide / z >= 14 || z === 1 ? [["above", 3.4, 3.6]] : []);
+  const looks = (z) => (wide / z >= 28 || (z <= 1 && wide / z >= 18) ? [["beside", wide / z >= 32 ? 1.65 : TWO, TWO]] : []).concat(wide / z >= 14 || z === 1 ? [["above", 3.4, 3.6]] : []);
   // Only words: who, and until when. On two lines, or on one.
   const kinds = [{ two: true, w: 8.6, h: 2.5 }, { two: false, w: 12, h: 1.45 }, { two: false, brief: true, w: 8.6, h: 1.45 }], gap = 0.8;
   const words = (z, k) => { const columns = Math.max(1, Math.floor((wide / z + gap) / (k.w + gap))), rows = Math.floor(tall / z / roomy(k.h, z)); return { look: "words", z, two: k.two, brief: !!k.brief, columns, rows, room: wide / z >= k.w ? columns * rows : 0 }; };
   const everyone = (it) => ({ ...it, columns: Math.min(it.columns, Math.ceil(n / Math.min(n, it.rows))), shown: n });
   const usual = () => {
-    // Tomorrow too when there's room, and more days when they can be larger. Else today, as large as it goes.
+    // As many days as there's room for when letters are still easy to read, up to four of them, and then as large as those go.
+    const most = one ? 7 : 4, several = (z, from) => { for (let days = most; days >= from; days--) for (const [look, least] of looks(z)) { const it = bars(z, look, look === "above" ? 3.4 : days === 2 && wide / z >= 32 ? 1.65 : 2, days); if (it) return it; } return null; }, goal = letters.small < 1 ? several(Math.max(0.78, letters.small), 2)?.days : 0;
+    if (goal) for (const z of sizesFrom(1.7, letters.small)) { const it = several(z, goal); if (it) return it; }
     for (const z of sizesFrom(1.7)) for (const [look, least, good] of looks(z)) {
       for (let days = 7; days > 1; days--) { const it = bars(z, look, days > 2 ? good : least, days); if (it) return it; }
     }
@@ -667,7 +795,7 @@ export function fitCompact(wide, tall, n, letters = USUAL) {
     return it.room > Math.min(n - 1, 2) ? { ...it, shown: it.room - 1 } : null;
   };
   const less = (it) => (!it ? -1 : it.look === "words" ? 10 + n - it.shown : 7 - it.days);
-  const asUsual = USUAL === letters || letters.scale === 1 ? null : fitCompact(wide, tall, n);
+  const asUsual = USUAL === letters || letters.scale === 1 ? null : fitCompact(wide, tall, n, letters.usual);
   if (!asUsual) return usual();
   const times = letters.times(asUsual.z, (m) => less(exactly(asUsual.z * m))), z = asUsual.z * times, it = times === 1 ? null : exactly(z);
   // Smaller letters never show less than usual.
@@ -676,16 +804,16 @@ export function fitCompact(wide, tall, n, letters = USUAL) {
 
 /**
  * Divides days over columns, whole rows only. Each has the height of its `head` and of its `items`, and `more` is the height of "and
- * 3 more". Gives for each column its `parts`: which day, and which of its items. A day that's cut says how many are `left` out.
+ * 3 more". With `split`, a day also goes on in the next column when it would fit there as a whole. Gives for each column its `parts`: which day, and which of its items. A day that's cut says how many are `left` out.
  */
-export function pack(days, tall, columns, more) {
+export function pack(days, tall, columns, more, split = false) {
   const out = [[]];
   let left = tall, whole = true;
   const next = () => { out.push([]); left = tall; };
   days: for (const [day, { head, items }] of days.entries()) {
     const all = head + sum(items), last = () => out.length === columns;
     const starts = () => all <= left || head + items[0] + (last() ? more : 0) <= left;
-    if (all > left && !last() && (all <= tall || !starts())) next();
+    if (all > left && !last() && (split && items.length > 2 ? left < head + items[0] + items[1] : all <= tall || !starts())) next();
     if (!starts() && out.at(-1).length) { whole = false; break; }
     let part = { day, from: 0, to: 0, left: 0 };
     out.at(-1).push(part);
@@ -851,9 +979,9 @@ function mountCompact(el, frame) {
     const say = emptyWords(data, problem, groups.length, maySetUp(frame)), room = roomIn(root, frame), letters = lettersIn(frame, room);
     if (say) { root.className = "compact"; root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any && maySetUp(frame) ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
     if (small) {
-      const now = feed.now(), ids = new Set(groups.map((g) => g.id)), [p] = upcoming(choose(data.plans, (c) => ids.has(c.group)), now, 1);
+      const now = feed.now(), ids = new Set(groups.map((g) => g.id)), list = upcoming(choose(data.plans, (c) => ids.has(c.group)), now, 30);
       root.className = "compact";
-      if (p) return nextLarge(frame, root, { words, p, now, room, letters, act: () => frame.openFull({ day: dayText(Math.max(data.today, dayOf(p.from))) }) });
+      if (list.length) return drawSmall(frame, root, { words, list, now, today: data.today, room, letters, act: (p) => frame.openFull({ day: dayText(Math.max(data.today, dayOf(p.from))) }) });
       root.replaceChildren(bare(data.today, ["No events", "in the next two weeks"], () => frame.openFull()));
       return fitBare(root, letters);
     }
@@ -971,22 +1099,23 @@ const STANDARD = `
   .heads, .whole, .later { display: grid; } .heads button { text-align: center; line-height: 1.2; padding: .1em 0 .25em; border-radius: .3em; min-width: 0; }
   .heads small { display: block; font-size: .75em; color: var(--dim); } .heads b { display: inline-block; min-width: 1.7em; line-height: 1.6; border-radius: 1em; font-weight: 600; } .heads .today b { background: var(--accent); color: var(--on-accent); }
   .whole { border-bottom: 1px solid var(--line); padding-bottom: .15em; row-gap: .1em; } .whole .chip { margin: 0 2px; }
-  .some .hoursbox { overflow: hidden; } .later { color: var(--dim); font-size: .8em; line-height: 1.5; text-align: center; white-space: nowrap; }
-  .some .band { background: color-mix(in srgb, var(--one) 11%, transparent); } .some .block { font-size: .78em; } .some .block b { overflow: hidden; hyphens: auto; } .some .block:not(.thin) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
-  .list { height: 100%; display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: 0 1.2em; overflow: hidden; } .list.sizing { visibility: hidden; align-content: start; }
-  .list h2 { padding-top: .35em; } .list div > h2:first-child { padding-top: 0; } .list h2 button { max-width: 100%; font: 700 1.05em/1.4 var(--font-display); padding: 0 .2em; border-radius: .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .list h2 .today { color: var(--accent); }
-  .item { width: 100%; display: grid; grid-template-columns: minmax(0, 7.4em) auto minmax(0, 1fr); gap: 0 .5em; align-items: baseline; padding: .17em .2em; border-radius: .3em; line-height: 1.25; }
-  .item .faces { font-size: .78em; align-self: start; margin-top: .05em; } .item .t { color: var(--dim); font-size: var(--t, .9em); } .item b { font-weight: 600; } .item .w { color: var(--dim); font-size: .85em; }
-  .item .name { overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .slim .item { grid-template-columns: auto minmax(0, 1fr); } .slim .item .t { grid-column: 2; font-size: var(--t, .85em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mid .item { grid-template-columns: auto minmax(0, 1fr) auto; } .mid .item .t { font-size: var(--t, .85em); }
-  .short .item { grid-template-columns: calc(3.7em * var(--wide, 1)) auto minmax(0, 1fr); gap: 0 .4em; } .short .item .t { font-size: var(--t, .85em); white-space: nowrap; } .short .item .name { display: block; white-space: nowrap; text-overflow: ellipsis; } .short.lean .faces { display: none; } .short.lean .item { grid-template-columns: calc(3.3em * var(--wide, 1)) minmax(0, 1fr); padding-left: .3em; border-left: .2em solid var(--one); border-radius: 0; } .short.lean .item .t { font-size: var(--t, .76em); }
-  .list .item.none { display: block; color: var(--dim); } .list .item.and { display: block; color: var(--dim); font-size: .9em; white-space: nowrap; }
-  .days { gap: 0 .8em; } .days > div + div { box-shadow: -.4em 0 0 -.4em, -.42em 0 0 -.38em var(--line); }
-  @media (pointer: coarse) { .standard { font-size: max(calc(var(--z, 1) * 1em), 13px); } .item, .close, .big, .heads button { min-height: max(32px, min(44px, 2.1em / var(--text-scale, 1))); } .close { min-width: max(32px, min(44px, 2.1em)); }
+  .later { color: var(--dim); font-size: .8em; line-height: 1.5; text-align: center; white-space: nowrap; }
+  .layered { position: relative; overflow: hidden; } .layered .rule { position: absolute; right: 0; border-top: 1px solid var(--line); opacity: .7; } .layered .label { position: absolute; left: 0; text-align: right; line-height: 1; transform: translateY(-50%); color: var(--dim); white-space: nowrap; } .layered .label span { font-size: .78em; }
+  .col1 { position: absolute; top: 0; bottom: 0; box-shadow: inset 1px 0 0 var(--line); } .layered > .label:first-of-type { translate: 0 .05em; }
+  .band1 { position: absolute; inset-inline: 0; overflow: hidden; display: flex; align-items: flex-start; background: color-mix(in srgb, var(--one) 11%, transparent); border-left: .16em solid var(--one); line-height: 1.2; white-space: nowrap; } .band1 span { display: block; padding-left: .35em; font-size: .78em; overflow: hidden; text-overflow: ellipsis; }
+  .card1 { position: absolute; overflow: hidden; border-radius: .42em; background: var(--c); color: var(--ink); padding: .12em .4em 0; font-size: 1em; line-height: 1.18; display: flex; flex-direction: column; } .card1.on { box-shadow: 0 0 0 .1em var(--card); } .card1.thin { justify-content: center; padding-block: 0; }
+  .card1 > b { flex: none; font-size: .84em; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); } .card1 > small { flex: none; font-size: .756em; line-height: 1.2; white-space: nowrap; }
+  .card1.free { background: color-mix(in srgb, var(--one) 16%, var(--card)); box-shadow: inset 0 0 0 .1em var(--one); } .layered .nowline.first::before { left: -.2em; } .nowline.under { z-index: 0; } .card1 { z-index: 1; } .card1 > b.one { display: block; white-space: nowrap; text-overflow: ellipsis; } .told1 > b { margin-right: 1.3em; } .card1 > .faces { position: absolute; right: .35em; top: .16em; font-size: .68em; } .nowline.over { opacity: .3; }
+
+  .later .later { font-size: 1em; }
+  .both { height: 100%; display: grid; gap: .9em; } .both > * { min-width: 0; min-height: 0; } .both .row7 { padding-inline: .4em; } .both .row7 .head7 { text-align: center; }
+  .row7.chosen { background: var(--field); border-radius: .5em; } .row7.chosen, .row7.chosen + .row7 { border-top-color: transparent; }
+  .right1 { height: 100%; display: flex; flex-direction: column; overflow: hidden; } .day1 { flex: none; height: 2.3em; display: flex; align-items: baseline; gap: .5em; padding: 0 .2em; white-space: nowrap; overflow: hidden; border-radius: .3em; } .day1 b { font: 700 1.5em/1.45 var(--font-display); } .day1 span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  .names1, .whole1 { flex: none; display: grid; } .names1 { height: 2.05em; align-items: center; } .names1 > span { min-width: 0; display: flex; align-items: center; justify-content: center; gap: .4em; } .names1 .ff-face { font-size: .84em; } .names1 b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .names1.all { display: flex; gap: .7em; padding-left: 2.9em; overflow: hidden; }
+  .whole1 { row-gap: .14em; grid-auto-rows: 1.46em; } .whole1 .chip { margin: 0 1px 0 .1em; line-height: 1.7; } .whole1 .later { font-size: .84em; text-align: start; padding-left: .4em; } .right1 > .later { flex: none; height: 1.3em; font-size: 1em; } .right1 > .later, .whole1 .later { color: var(--dim); }
+  @media (pointer: coarse) { .standard { font-size: max(calc(var(--z, 1) * 1em), 13px); } .close, .big, .heads button { min-height: max(32px, min(44px, 2.1em / var(--text-scale, 1))); } .close { min-width: max(32px, min(44px, 2.1em)); }
     /* As high as with letters of the usual size, or as a finger needs. */
-    .list h2 button { min-height: min(32px, 1.4em / var(--text-scale, 1)); } .whole .chip { min-height: min(32px, 1.45em / var(--text-scale, 1)); } button.later { min-height: min(32px, 1.5em / var(--text-scale, 1)); } }
+    .whole .chip { min-height: min(32px, 1.45em / var(--text-scale, 1)); } button.later { min-height: min(32px, 1.5em / var(--text-scale, 1)); } }
 `;
 
 /** Which plans are in which line of a week, so that one over several days is one bar. */
@@ -1008,40 +1137,42 @@ const monthOf = (day) => { const d = new Date(day * 86_400_000); return { y: d.g
 const firstOf = ({ y, m }) => Date.UTC(y, m, 1) / 86_400_000;
 
 /**
- * How a month of `weeks` weeks goes in a tile: with `titles` when its days are large enough for them. Else the days have dots, and
- * what's next goes `beside` or `under` it, where there's room. In a tile that's too low for a month, only the first few weeks.
- * `rows` is how large the letters of what's next are, next to those of the month.
+ * How a month of `weeks` weeks goes in a tile: with `titles` when its days are large enough for them, `lines` of them on the fullest day. Else the
+ * days have marks, and what's next goes `beside` or `under` it, where there's room. In a tile that's too low for a month, only its first few weeks.
  */
-export function fitMonth(wide, tall, weeks, letters = USUAL, rows = 1) {
+export function fitMonth(wide, tall, weeks, letters = USUAL, lines = 3) {
   const large = (z, across, down) => {
     if (wide / z / 7 < across || (tall / z - 3.1) / weeks < down) return null;
-    const under = weeks * 6.2 + 1.2;
+    const under = weeks * Math.max(6.2, 1.85 + lines * 1.3) + 1.2;
     return { z, titles: true, weeks, header: true, ...(tall / z - 1.9 - under >= 10 ? { under } : {}) };
   };
-  const small = (z, least, next, header = tall / z >= 10) => {
-    const w = wide / z, t = tall / z, room = t - (header ? 3.1 : 1.2), shown = Math.min(weeks, Math.max(1, Math.floor(room / least)));
-    if (next > 9 && (shown < weeks || w < 15 || t < 15)) return null;
-    let beside = Math.min(between(9, (room / shown) * 7 * 1.1, 17), w / 2);
-    if (letters.scale > 1) beside = between(9, w - 1 - 9.6 * rows, beside);
-    if (w >= 18 && w - beside >= next && w > t * 1.15) return { z, weeks: shown, header, beside };
-    const under = shown * Math.min(2.6, Math.max(letters.press(1.9, z), w / 7)) + 1.2;
-    if (t - 1.9 - under >= 7) return { z, weeks: shown, header, under };
-    return next > 9 ? null : { z, weeks: shown, header };
+  const three = 4.5 * letters.small; // the least that's worth it: three events
+  /** With marks, and what's next only where there's `next` room for it. */
+  const small = (z, next, { least = 1.3, header = tall / z >= 10, alone = false } = {}) => {
+    const w = wide / z, t = tall / z, top = header ? 1.95 : 0, room = t - top - 1.2, shown = Math.min(weeks, Math.max(1, Math.floor(room / least + 0.001)));
+    if (next > 8 && (shown < weeks || w < 14 || t < 15)) return null;
+    let beside = Math.min(between(8.2, (room / shown) * 7 * 1.1, 17), w / 2);
+    if (letters.scale > 1) beside = between(8.2, w - 1 - 8.5 * (letters.small / z), beside);
+    if (w >= 17 && w - beside - 1 >= next && w > t * 1.15 && shown === weeks) return { z, weeks: shown, header, beside };
+    const low = Math.max(1.36, least), under = between(shown * low, (t - top) * 0.55 - 1.2, shown * Math.max(low, Math.min(2.6, w / 7))) + 1.2, left = (t - top - under) * z;
+    if (shown === weeks && left >= (next > 8 ? tall * 0.4 : three)) return { z, weeks: shown, header, under };
+    return alone ? { z, weeks: shown, header } : null;
   };
   if (letters.scale === 1) {
-    for (const z of sizesFrom(1.6)) { const it = large(z, z > 1 ? 5 : 4, z > 1 ? 5.8 : 4.4); if (it) return it; }
-    for (const z of sizesFrom(1.6)) { const it = small(z, 1.3, z > 1 ? 13.5 : 9); if (it) return it; }
+    for (const z of sizesFrom(1.6)) if (large(z, z > 1 ? 5 : 4, z > 1 ? 5.8 : 4.4)) return sizesFrom(z, Math.max(0.85, letters.small)).map((s) => large(s, 4, 4.4)).find((it, i, all) => i === all.length - 1 || (tall / it.z - 3.1) / weeks >= 1.85 + lines * 1.3);
+    // What's next comes before larger letters, and before no letters at all.
+    return sizesFrom(1.6).map((z) => small(z, z > 1 ? 13 : 8)).find(Boolean) ?? sizesFrom(1, letters.small).map((z) => small(z, 8)).find(Boolean) ?? small(1, 8, { alone: true });
   }
-  const usual = fitMonth(wide, tall, weeks), list = usual.beside || usual.under;
+  const usual = fitMonth(wide, tall, weeks, letters.usual, lines), list = usual.beside || usual.under;
   // Titles are smaller than what's next to a month, so they don't come in its place.
   const exactly = (z) => {
-    const it = ((usual.titles || !list) && large(z, 4, 4.4)) || small(z, letters.press(1.3, z), 9);
-    return letters.scale < 1 && it.weeks < usual.weeks ? small(z, letters.press(1.3, z), 9, usual.header) : it; // weeks before a title
+    const least = letters.press(1.3, z), it = ((usual.titles || !list) && large(z, 4, 4.4)) || small(z, 7.4, { least, alone: true });
+    return letters.scale < 1 && it.weeks < usual.weeks ? small(z, 7.4, { least, alone: true, header: usual.header }) : it; // weeks before a title
   };
   const fullest = (n) => {
     const z = usual.z * n, it = exactly(z);
     if (it.titles) return 0;
-    // What's next has fewer plans in larger letters, but it stays.
+    // What's next has fewer events in larger letters, but it stays.
     return wide / z / 7 < 1.2 || (list && !it.beside && !it.under) || (it.weeks < weeks && (it.weeks < 2 || tall / z < 1.2 + it.weeks * 1.3)) ? -1 : 1 + (weeks - it.weeks) * 2 + (it.beside || it.under ? 0 : 1);
   };
   const times = letters.times(usual.z, fullest);
@@ -1072,7 +1203,7 @@ const barFor = ({ plan: p, lane, from, to }, first, top, high, font) => h("span"
  * something. `wide` is a day's width and `tall` a week's height, in the grid's own letters. A day is one large button; what's in it isn't
  * pressed by itself.
  */
-function monthGrid({ plans, start, weeks, me, today, wide, tall, words, font, titles, tap, chosen, known = () => true, people = 4 }) {
+function monthGrid({ plans, start, weeks, me, today, wide, tall, words, font, titles, tap, chosen, known = () => true, people = 4, least }) {
   const named = plans.filter((p) => !p.hours), long = named.filter(isLong), high = labHigh(1);
   const about = (day, n) => `${longDay(day, today)}, ${n ? `${n} event${n > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`;
   const clock = wide >= 8.6; // then there's room for when it starts
@@ -1084,8 +1215,8 @@ function monthGrid({ plans, start, weeks, me, today, wide, tall, words, font, ti
       let inside;
       if (titles) {
         const mine = own(d), space = (wide - 0.2) / LAB.font - 0.8, text = (p) => (clock && !p.allDay ? `${words.time(p.from)} ${titleOf(p)}` : titleOf(p));
-        const { looks, left } = stackIn(mine.map((p) => (foldsIn(text(p), space, font) > 1 ? [labHigh(2), high] : [high])), room - bars.used(d) * high, LAB.more, bars.hidden(d));
-        inside = [h("span", { class: "gap", style: { height: `${bars.used(d) * high}em` } }), looks.map((look, i) => { const p = mine[i], two = look === 0 && foldsIn(text(p), space, font) > 1; const em = squeeze(titleOf(p), space, font); return h("span", { class: `lab${two ? " two" : ""}`, style: { background: soft(p) } }, clock && !p.allDay && h("i", null, `${words.time(p.from)} `), em < 1 ? h("span", { style: { "font-size": `${em}em` } }, titleOf(p)) : titleOf(p)); }), left > 0 && h("span", { class: "plus" }, wide >= 4.6 && looks.length + bars.used(d) ? `+${left} more` : wide >= 4.6 ? `${left} event${left > 1 ? "s" : ""}` : `+${left}`)];
+        const { looks, left } = stackIn(mine.map((p) => (foldsIn(text(p), space, font, least) > 1 ? [labHigh(2), high] : [high])), room - bars.used(d) * high, LAB.more, bars.hidden(d));
+        inside = [h("span", { class: "gap", style: { height: `${bars.used(d) * high}em` } }), looks.map((look, i) => { const p = mine[i], two = look === 0 && foldsIn(text(p), space, font, least) > 1; const em = squeeze(titleOf(p), space, font, least); return h("span", { class: `lab${two ? " two" : ""}`, style: { background: soft(p) } }, clock && !p.allDay && h("i", null, `${words.time(p.from)} `), em < 1 ? h("span", { style: { "font-size": `${em}em` } }, titleOf(p)) : titleOf(p)); }), left > 0 && h("span", { class: "plus" }, wide >= 4.6 && looks.length + bars.used(d) ? `+${left} more` : wide >= 4.6 ? `${left} event${left > 1 ? "s" : ""}` : `+${left}`)];
       } else {
         const groups = [...new Set(here.flatMap((p) => p.groups))];
         inside = marks(groups.slice(0, people));
@@ -1098,54 +1229,171 @@ function monthGrid({ plans, start, weeks, me, today, wide, tall, words, font, ti
 const onlyDay = (p) => dayOf(p.from);
 const weekNames = (start, wide) => h("div", { class: "names", "aria-hidden": "true" }, Array.from({ length: 7 }, (_, i) => h("span", null, dated(start + i, { weekday: wide > 3.4 ? "short" : "narrow" }))));
 
-const COL = { head: 3.5, time: 1.02, line: 1.12, pad: 0.62, gap: 0.28, bar: 1.78, more: 1.3 };
+const COL = { head: 3.5, low: 2.05, time: 1.02, line: 1.12, pad: 0.62, gap: 0.28, bar: 1.78, more: 1.3 };
 /** Seven days next to each other. Each is one large button. `wide` is a column's width and `tall` their height, in their own letters. */
-function weekColumns({ plans, start, today, now, wide, tall, words, font, tap, chosen, known = () => true }) {
-  const named = plans.filter((p) => !p.hours), long = named.filter((p) => p.allDay || isLong(p)), room = tall - COL.head - 0.5, own = (d) => named.filter((p) => !p.allDay && !isLong(p) && onlyDay(p) === start + d).sort((a, b) => a.from - b.from || a.to - b.to);
+function weekColumns({ plans, start, today, now, wide, tall, words, font, tap, chosen, known = () => true, low = false, least }) {
+  const top = low ? COL.low : COL.head, named = plans.filter((p) => !p.hours), long = named.filter((p) => p.allDay || isLong(p)), room = tall - top - (low ? 0.2 : 0.5), own = (d) => named.filter((p) => !p.allDay && !isLong(p) && onlyDay(p) === start + d).sort((a, b) => a.from - b.from || a.to - b.to);
   const bars = barsOf(long, start, room, COL.bar, (d) => own(d).length > 0);
-  return h("div", { class: "seven" }, Array.from({ length: 7 }, (_, d) => {
-    const day = start + d, mine = own(d), space = wide - 1.2, heights = (p) => [COL.time + 2 * COL.line, COL.time + COL.line, COL.line].slice(foldsIn(titleOf(p), space, font) > 1 ? 0 : 1).map((n) => n + COL.pad + COL.gap);
-    const { looks, left } = stackIn(mine.map(heights), room - bars.used(d) * COL.bar, COL.more, bars.hidden(d)), here = mine.length + long.filter((p) => onDay(p, day)).length;
+  return h("div", { class: `seven${low ? " low" : ""}` }, Array.from({ length: 7 }, (_, d) => {
+    const day = start + d, mine = own(d), space = wide - 1.2, heights = (p) => (foldsIn(titleOf(p), space, font, least) > 1 ? [COL.time + 2 * COL.line, 2 * COL.line, COL.line] : [COL.time + COL.line, COL.line]).map((n) => n + COL.pad + COL.gap);
+    const { looks, left } = stackIn(mine.map(heights), room - bars.used(d) * COL.bar, COL.more, bars.hidden(d), (i) => heights(mine[i]).length - 2), here = mine.length + long.filter((p) => onDay(p, day)).length;
     return h("div", { class: ["col7", day === today && "today", day === chosen && "chosen", !known(day) && "unknown"].filter(Boolean).join(" ") },
       h("button", { class: "day", key: `d${day}`, "aria-label": `${longDay(day, today)}, ${here ? `${here} event${here > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`, "aria-pressed": chosen === undefined ? null : String(day === chosen), onclick: () => tap(day) }),
       h("div", { class: "head7" }, h("span", null, day === today ? "Today" : dated(day, { weekday: "short" })), h("b", null, numberOf(day))),
       h("span", { class: "gap", style: { height: `${bars.used(d) * COL.bar}em` } }),
       looks.map((look, i) => {
-        const p = mine[i], all = heights(p), timed = all.length - 1 > look, two = all.length === 3 && look === 0;
-        return h("div", { class: `box7${two ? " two" : ""}${p.to <= now && p.from < now ? " over" : ""}`, style: { background: soft(p, 46) } }, timed && h("span", null, wide >= 7.4 ? words.range(p.from, p.to) : words.time(p.from)), h("b", { style: { "font-size": `${squeeze(titleOf(p), space, font)}em` } }, titleOf(p)));
+        const p = mine[i], all = heights(p), timed = look === 0, two = all.length === 3 && look < 2;
+        return h("div", { class: `box7${two ? " two" : ""}${p.to <= now && p.from < now ? " over" : ""}`, style: { background: soft(p, 46) } }, timed && h("span", null, wide >= 7.4 ? words.range(p.from, p.to) : words.time(p.from)), h("b", { style: { "font-size": `${squeeze(titleOf(p), space, font, least)}em` } }, titleOf(p)));
       }), left > 0 && h("span", { class: "plus" }, looks.length + bars.used(d) ? `+${left} more` : `${left} events`));
-  }), bars.shown.map((l) => barFor(l, start, COL.head, COL.bar, 0.95)));
+  }), bars.shown.map((l) => barFor(l, start, top, COL.bar, 0.95)));
+}
+/** Whether all of it is there, with every name whole. */
+function weekFits({ plans, start, wide, tall, font }) {
+  const long = plans.filter((p) => p.allDay || isLong(p)), low = tall < 17, room = tall - (low ? COL.low + 0.2 : COL.head + 0.5), own = (d) => plans.filter((p) => !p.allDay && !isLong(p) && onlyDay(p) === start + d), bars = barsOf(long, start, room, COL.bar, (d) => own(d).length > 0);
+  const high = (p) => COL.pad + COL.gap + COL.time + COL.line * foldsIn(titleOf(p), wide - 1.2, font), whole = (p) => widthOf(titleOf(p), font) * squeeze(titleOf(p), wide - 1.2, font) <= (wide - 1.2) * 1.9;
+  return [0, 1, 2, 3, 4, 5, 6].every((d) => !bars.hidden(d) && bars.used(d) * COL.bar + sum(own(d).map(high)) <= room && own(d).every(whole));
 }
 /** The same days under each other, in a tile that isn't wide enough. Of today, only what's still to come. */
-function weekList(frame, { plans, start = null, rows, flat, today, now, wide, words, tap, known = () => true }) {
-  const timed = wide >= 14.5, whose = (p) => (wide < 13.5 ? dots(p.groups.slice(0, 2)) : faces(frame, p.groups, 2));
-  return h("div", { class: `under7${flat ? " flat" : ""}` }, rows.map((lines, i) => {
-    const day = (start ?? today) + i, mine = inOrder(plans.filter((p) => !p.hours), day).filter((p) => day !== today || p.allDay || p.to > now || p.from >= now), shown = mine.length > lines ? Math.max(1, lines - 1) : mine.length, left = mine.length - shown;
-    return h("div", { class: `row7${day === today ? " today" : ""}`, style: { "flex-grow": Math.max(flat ? DAYROW.flat : DAYROW.least, lines * DAYROW.event) } }, h("button", { class: "day", key: `d${day}`, "aria-label": `${longDay(day, today)}, ${mine.length ? `${mine.length} event${mine.length > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`, onclick: () => tap(day) }),
+function weekList(frame, { plans, start = null, rows, flat, today, now, wide, words, font, tap, chosen, known = () => true }) {
+  const whose = (p) => (wide < 13 ? dots(p.groups.slice(0, 2)) : faces(frame, p.groups, 2)), space = wide - (!flat ? 3.6 : wide < 13 ? 4 : 5);
+  // The time makes way for a name that needs its room.
+  const timed = (p, text, last) => wide >= 13 && (last ? 1.9 : 0) + widthOf(titleOf(p), font) + widthOf(text, font) * 0.9 + 1 + (wide < 13 ? 0.7 : 1.3) * Math.min(2, p.groups.length) <= space;
+  return h("div", { class: `under7${flat ? " flat" : ""}${wide < 13 ? " slim7" : ""}` }, rows.map((lines, i) => {
+    const day = (start ?? today) + i, mine = inOrder(plans.filter((p) => !p.hours), day).filter((p) => day !== today || p.allDay || p.to > now || p.from >= now), shown = Math.min(mine.length, lines), left = mine.length - shown, when = (p) => (p.allDay || p.from < day * DAY ? words.on(p, day) : words.time(p.from));
+    return h("div", { class: `row7${day === today ? " today" : ""}${day === chosen ? " chosen" : ""}`, style: { "flex-grow": Math.max(flat ? DAYROW.flat : DAYROW.least, lines * DAYROW.event) } }, h("button", { class: "day", key: `d${day}`, "aria-label": `${longDay(day, today)}, ${mine.length ? `${mine.length} event${mine.length > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`, "aria-pressed": chosen === undefined ? null : String(day === chosen), onclick: () => tap(day) }),
       h("div", { class: "head7" }, h("span", null, day === today ? "Today" : dated(day, { weekday: "short" })), h("b", null, numberOf(day))),
-      h("div", { class: "lines7" }, mine.length ? mine.slice(0, shown).map((p, n) => h("div", null, whose(p), h("b", null, titleOf(p)), h("span", { class: "dim" }, left && n === shown - 1 && lines === 1 ? `+${left}` : timed && (p.allDay || p.from < day * DAY ? words.on(p, day) : words.time(p.from))))) : h("span", { class: "dim" }, known(day) ? "–" : "Not loaded"),
-        left > 0 && lines > 1 && h("span", { class: "dim" }, `+${left} more`)));
+      h("div", { class: "lines7" }, mine.length ? mine.slice(0, shown).map((p, n) => h("div", null, whose(p), h("b", null, titleOf(p)), timed(p, when(p), left && n === shown - 1) && h("span", { class: "dim" }, when(p)), left > 0 && n === shown - 1 && h("span", { class: "plus1" }, `+${left}`))) : h("span", { class: "dim" }, known(day) ? "–" : "Not loaded"),
+        ));
   }));
 }
 
-/** The next event, as large as it goes, in a tile that's too small for anything else. */
-function nextLarge(frame, root, { words, p, now, room, letters, act }) {
-  const font = titleFont(root), base = between(1, Math.min(room.wide / 15, room.tall / 8.5), 1.6);
-  const fit = (z) => {
-    const w = room.wide / z, t = room.tall / z, place = p.place && t >= 7.6, rest = 1.9 + (place ? 2.7 : 1.4);
-    for (let n = 3.4; n > 1.1; n -= 0.1) { const lines = linesIn(titleOf(p), (w - 0.2) / n * 0.93, font); if (lines <= 3 && lines * n * 1.12 + rest <= t && widthOf(titleOf(p).split(/\s+/).sort((a, b) => b.length - a.length)[0], font) * n <= w * 0.93) return { n, lines, place, z }; }
-    return { n: 1.15, lines: Math.max(1, Math.floor((t - rest) / 1.3)), place, z, small: true };
+// ---- What's coming, in lines ---------------------------------------------------------------------------------------------------
+
+/** When something is, in one word or two. `inline` says the day too, for a list without headings. */
+function briefTime(words, p, day, today, inline) {
+  const time = p.allDay || (p.from <= day * DAY && p.to >= (day + 1) * DAY) ? "" : p.from < day * DAY ? `to ${words.time(p.to)}` : words.time(p.from);
+  if (!inline || day === today) return [time || "All day"];
+  const name = dated(day, day - today < 7 ? { weekday: "short" } : { month: "short", day: "numeric" });
+  return [time ? `${name} ${time}` : name, name];
+}
+/**
+ * Lines with who, what and when, `wide` across in their own letters. When something ends is there when that fits next to every name, and when a name
+ * needs the room, the time makes way for it. `soonest` is the one that's next.
+ */
+function eventLines(frame, words, items, { wide, high, today, font, inline = false, long = false, soonest, act }) {
+  // Names get a little smaller before times make way.
+  const name1 = (p) => widthOf(titleOf(p), font) * 1.02 + 0.2, small = 0.84, face = (p) => 1.2 * Math.min(3, p.groups.length) - 0.3 * (Math.min(3, p.groups.length) - 1) + 0.5, room = wide - 0.5;
+  const all1 = ({ p, day }) => face(p) + 0.6 + widthOf(briefTime(words, p, day, today, inline).at(-1), font) * small, em = [1, 0.95, 0.9].find((n) => items.every((it) => all1(it) + name1(it.p) * n <= room || all1(it) + name1(it.p) * 0.9 > room)), name = (p) => name1(p) * em;
+  const fits = (p, text) => face(p) + name(p) + 0.6 + widthOf(text, font) * small <= room;
+  return items.map(({ p, day }) => {
+    const all = [...(long ? [words.on(p, day)] : []), ...briefTime(words, p, day, today, inline)], text = all.find((t) => fits(p, t)) ?? (name(p) + face(p) <= room * 1.15 || room - face(p) - widthOf(all.at(-1), font) * small < 7.5 ? null : all.at(-1));
+    return h(act ? "button" : "span", { class: `line1${p === soonest ? " soonest" : ""}`, style: { height: `${high}em` }, ...(act && { key: `${day}${p.key}`, "aria-label": `${titleOf(p)}, ${words.on(p, day)}, ${names(p.groups)}`, onclick: () => act(p, day) }) },
+      faces(frame, p.groups), h("b", em < 1 ? { style: { "font-size": `${em}em` } } : null, titleOf(p)), text && h("span", { class: "t1" }, text));
+  });
+}
+/** How wide a line is with its name and when it starts, and no more than most names are. */
+const lineWide = (words, p, day, today, font, text = briefTime(words, p, day, today)[0]) => Math.min(8.5, widthOf(titleOf(p), font) * 0.95) + 0.9 * Math.min(3, p.groups.length) + 2 + widthOf(text, font) * 0.84;
+/**
+ * Days with their events, the way `fitAgenda` or `fitLists` divided them. In a small tile, a day is pressed as a whole (`still`): its lines would be too
+ * low for a finger.
+ */
+function agenda(frame, words, { fit, days, wide, today, font, still, act, tap, soonest, lists = false, nothing = (day) => (day === today && !lists && wide >= 12 ? "Nothing more today" : "Nothing") }) {
+  const columns = fit.columns ?? fit.across, each = (wide + LINE.gap) / columns - LINE.gap;
+  // When things end is there when it fits next to every name.
+  const long = each >= 15 && fit.parts.flat().every(({ day: i, from, to }) => days[i].plans.slice(from, to).every((p) => lineWide(words, p, days[i].day, today, font, words.on(p, days[i].day)) <= each || widthOf(titleOf(p), font) > 8.5));
+  const heading = (day) => (lists ? dated(day, { weekday: "short", day: "numeric" }) : each < 11 && day > today + 1 ? dated(day, { weekday: "short", month: "short", day: "numeric" }) : dayName(day, today));
+  return h("div", { class: `agenda${lists ? " lists" : ""}`, style: { "--columns": columns } }, fit.parts.map((parts) => h("div", null, parts.map(({ day: i, from, to, left }) => {
+    const { day, plans } = days[i], head = h(still ? "span" : "button", { class: `head3${day === today ? " today" : ""}`, style: { height: `${fit.head}em` }, ...(!still && { key: `h${day}${from}`, "aria-label": longDay(day, today), onclick: () => tap(day) }) }, h("b", null, heading(day)));
+    const inside = [head, plans.length ? eventLines(frame, words, plans.slice(from, to).map((p) => ({ p, day })), { wide: each, high: fit.row, today, font, long, soonest, act: still ? null : act }) : h("span", { class: "line1 dim", style: { height: `${fit.row}em` } }, nothing(day)),
+      left > 0 && h(still ? "span" : "button", { class: "and1", ...(!still && { key: `m${day}`, onclick: () => tap(day) }) }, to ? `and ${left} more` : `${left} events`)];
+    return still ? h("button", { class: "part1", key: `p${day}${from}`, "aria-label": `${longDay(day, today)}: ${plans.map(titleOf).join(", ") || nothing(day)}`, onclick: () => tap(day) }, inside) : inside;
+  }))));
+}
+/** What's next, in lines that say the day themselves. All of it is one button. */
+function nextLines(frame, words, list, { wide, high, rows, columns = 1, today, font, tap }) {
+  const each = (wide + NEXT.gap) / columns - NEXT.gap, items = list.slice(0, rows * columns).map((p) => ({ p, day: Math.max(today, dayOf(p.from)) })), more = list.slice(items.length).filter((p) => dayOf(p.from) <= today).length;
+  const lines = eventLines(frame, words, items, { wide: each, high, today, font, inline: true });
+  // That there's even more today is worth knowing, also where there's no line for it.
+  if (more && lines.length) lines.at(-1).append(h("span", { class: "plus1" }, `+${more}`));
+  return h("button", { class: "nextlines", key: "lines", "aria-label": `Next: ${items.map(({ p }) => titleOf(p)).join(", ")}`, style: { "--columns": columns, "--rows": Math.min(rows, Math.ceil(items.length / columns)) }, onclick: () => tap(items[0].day) }, lines);
+}
+/** The next event, as large as it goes in its part of a small tile, and as many after it as fit. */
+function drawSmall(frame, root, { words, list, now, today, room, letters, act }) {
+  const it = fitNext(list.length, room.wide, room.tall, letters), { z } = it, [w, t] = it.hero, p = list[0], display = titleFont(root), title = titleOf(p), long = widthOf(title.split(/\s+/).sort((a, b) => b.length - a.length)[0], display);
+  const place = p.place && t >= 7.6, rest = 1.75 + (place ? 2.5 : 1.3), most = it.columns ? Math.min(2.6, t * 0.36) : 3.4;
+  let n = most, lines = 1;
+  for (; n > 1.2; n -= 0.1) { lines = linesIn(title, ((w - 0.2) / n) * 0.93, display); if (lines <= 3 && lines * n * 1.12 + rest <= t && long * n <= w * 0.93) break; }
+  if (n <= 1.2) lines = Math.max(1, Math.floor((t - rest) / 1.35));
+  setSize(root, frame, z);
+  const hero = h("button", { class: "large hero1", key: "next", onclick: () => act(p) }, h("span", { class: "large-top" }, h("b", null, soonText(p, now)), faces(frame, p.groups)), h("b", { class: "large-title", style: { "font-size": `${n}em`, "--lines": lines } }, title), h("span", { class: "large-meta" }, h("span", null, timeText(words, p)), place && h("span", null, p.place)));
+  if (!it.columns || !it.rows) return root.replaceChildren(hero);
+  const side = it.beside ? room.wide / z - w - NEXT.gap : w;
+  root.replaceChildren(h("div", { class: `small1${it.beside ? " beside" : ""}`, style: it.beside ? { "grid-template-columns": `${w}em minmax(0, 1fr)` } : { "grid-template-rows": `${t}em auto` } }, hero,
+    nextLines(frame, words, list.slice(1), { wide: side - (it.beside ? 0.6 : 0), high: it.line, rows: it.rows, columns: it.columns, today, font: fontOf(root), tap: () => act(p) })));
+}
+
+// ---- Hours, for tiles --------------------------------------------------------------------------------------------------------
+
+const BLOCK = { font: 0.84, line: 1.18, step: 1.1 };
+/** How a name goes in `wide` and `high`, in its own letters: how many lines, how much smaller, and which of `times` is under it. Words stay whole. */
+function nameIn(title, wide, high, times, font, least) {
+  const line = widthOf(title, font);
+  // On one line, it may be a bit smaller to be all there.
+  if (high - 0.2 < 2 * BLOCK.line && line > wide && line * least <= wide) return { em: (wide / line) * 0.98, lines: 1 };
+  const em = squeeze(title, wide, font, least), whole = title.split(/\s+/).every((w) => widthOf(w, font) * em <= wide), most = Math.max(1, Math.floor((high - 0.2) / BLOCK.line)), lines = whole ? Math.min(most, linesIn(title, (wide / em) * 0.97, font)) : 1;
+  const time = most > lines ? times.find((t) => widthOf(t, font) * 0.9 <= wide) : null;
+  return { em, lines, time };
+}
+/** The least width an event wants in a column of hours, so that its name is whole in the lines it has. No more than `most`: a very long one is shortened. */
+function wantsWide(s, font, hourHeight, most) {
+  const title = titleOf(s.plan), lines = Math.max(1, Math.floor(((s.clear / 60) * hourHeight) / BLOCK.font / BLOCK.line - 0.15));
+  let wide = Math.min(most, Math.max(...title.split(/\s+/).map((w) => widthOf(w, font))) + 0.1);
+  while (wide < most && linesIn(title, wide * 0.97, font) > lines) wide += 0.4;
+  return s.of * (Math.min(wide, most) * 0.9 * BLOCK.font + s.depth * BLOCK.step + 0.95);
+}
+/**
+ * Columns with the hours running down, from `from` to `to`, where events lie over each other like cards. Each of `columns` has its width in `wide`.
+ * `over` are events that go over several columns, `px` is how large letters are on the screen, and with
+ * `told` each event has the face of whoever it's for.
+ */
+function layered(frame, { columns, over = [], words, now, today, from, to, hourHeight, side, open, font, px, told = false }) {
+  const at = (min) => (min / 60 - from) * hourHeight + 0.5, grid = h("div", { class: "layered", style: { height: `${(to - from) * hourHeight + 0.5}em` } }), shortest = ((1.35 * BLOCK.font) / hourHeight) * 60, near = ((1.5 * BLOCK.font) / hourHeight) * 60;
+  for (let i = from; i < to; i++) grid.append(h("span", { class: "rule", style: { top: `${at(i * 60)}em`, left: `${side}em` } }), h("span", { class: "label", style: { top: `${at(i * 60)}em`, width: `${side - 0.35}em` } }, h("span", null, words.hour(i))));
+  const block = (p, label, day, left, wide, clear, high, later) => {
+    const whose = told && wide >= 5, tall = (clear / 60) * hourHeight, { em, lines, time } = nameIn(titleOf(p), wide / BLOCK.font - 0.95 - (whose ? 1.5 * Math.min(3, p.groups.length) : 0), Math.min(tall, high) / BLOCK.font, [words.range(p.real.from, p.real.to), words.time(p.real.from)], font, between(0.74, 15 / (px * BLOCK.font), 0.9));
+    return h("button", { class: `card1${high < 1.9 * BLOCK.font ? " thin" : ""}${p.free ? " free" : ""}${later ? " on" : ""}${whose ? " told1" : ""}`, key: `${label}${p.key}`, "aria-label": `${titleOf(p)}, ${words.range(p.real.from, p.real.to)}, ${names(p.groups)}`, onclick: () => open(p.real), style: { "--c": soft(p, 46), "--one": p.groups[0].color, top: `${Math.min(at(p.from - day * DAY), at(to * 60) - high)}em`, left: `${left}em`, width: `${wide}em`, height: `${high - 0.07}em` } },
+      h("b", { class: lines < 2 ? "one" : "", style: { "--lines": lines, ...(em < 1 && { "font-size": `${em * BLOCK.font}em` }) } }, titleOf(p)), time && h("small", null, time), whose && faces(frame, p.groups));
   };
-  const usual = fit(base), times = letters.scale === 1 ? 1 : letters.times(base, (n) => { const it = fit(base * n); return it.small && !usual.small ? -1 : room.wide / it.z < 8 || room.tall / it.z < 4.4 ? -1 : 0; }), it = times === 1 ? usual : fit(base * times);
-  setSize(root, frame, it.z);
-  root.replaceChildren(h("button", { class: "large", key: "next", onclick: act }, h("span", { class: "large-top" }, h("b", null, soonText(p, now)), faces(frame, p.groups)), h("b", { class: "large-title", style: { "font-size": `${it.n}em`, "--lines": it.lines } }, titleOf(p)), h("span", { class: "large-meta" }, h("span", null, timeText(words, p)), it.place && h("span", null, p.place))));
+  let x = side;
+  for (const { day, label, plans, wide } of columns) {
+    const col = h("div", { class: "col1", role: "group", "aria-label": label, style: { left: `${x}em`, width: `${wide}em` } }), front = stretches(plans.filter((p) => !p.hours)), little = 75 / hourHeight;
+    const clear = (p) => { let on = p.from; for (const f of front) { if (f.from - on >= little) break; on = Math.max(on, f.to, f.from + little); } return on + little <= p.to ? on - p.from : null; };
+    for (const p of plans.filter((q) => q.hours)) { const free = clear(p); col.append(h("button", { class: "band1", key: `${label}${p.key}`, "aria-label": `${titleOf(p)}, ${words.range(p.real.from, p.real.to)}`, onclick: () => open(p.real), style: { "--one": p.groups[0].color, top: `${at(p.from - day * DAY)}em`, height: `${((p.to - p.from) / 60) * hourHeight}em`, "padding-top": `${((free ?? 0) / 60) * hourHeight + 0.1}em` } }, free !== null && h("span", null, titleOf(p)))); }
+    for (const s of layersOf(plans.filter((p) => !p.hours), near, shortest)) { const lane = (wide - 0.15) / s.of, left = s.at * lane + s.depth * BLOCK.step + 0.1; col.append(block(s.plan, label, day, left, lane * (s.at + 1) - left + 0.02, s.clear, ((s.to - s.plan.from) / 60) * hourHeight, s.depth > 0)); }
+    if (day === today && now >= (day * 24 + from) * 60 && now <= (day * 24 + to) * 60) for (const kind of [" under", " over"]) col.append(h("span", { class: `nowline${kind}${x === side ? " first" : ""}`, style: { top: `${at(now - day * DAY)}em`, left: "0", right: "0" } }));
+    grid.append(col);
+    x += wide;
+  }
+  for (const { plan: p, day, first, count } of over) { const lefts = columns.slice(0, first).reduce((n, c) => n + c.wide, side), wide = sum(columns.slice(first, first + count).map((c) => c.wide)), long = Math.max(p.to - p.from, shortest); grid.append(block(p, "over", day, lefts + 0.1, wide - 0.15, long, (long / 60) * hourHeight, false)); }
+  return grid;
+}
+/**
+ * Which columns something for several people goes over: theirs when they're next to each other, or, for everyone, the longest row of columns where
+ * nothing else is at that time. Null when it has to be in each of them by itself.
+ */
+export function spanOf(p, ids, plans) {
+  const mine = p.groups.some((g) => g.id === "everyone") ? ids : ids.filter((id) => p.groups.some((g) => g.id === id)), busy = (id) => plans.some((q) => q !== p && !q.hours && q.groups.some((g) => g.id === id) && q.from < p.to && q.to > p.from);
+  if (mine.length < 2 && mine.length === p.groups.length) return null;
+  let best = null, start = null;
+  ids.concat(null).forEach((id, i) => { const free = id !== null && mine.includes(id) && !busy(id); if (free) start ??= i; else { if (start !== null && (!best || i - start > best.count)) best = { first: start, count: i - start }; start = null; } });
+  return best && (mine === ids || best.count === mine.length) ? best : null;
 }
 
 function mountStandard(el, frame) {
   const words = wordsFor(frame.settings), wanted = new Set((frame.settings.groups ?? []).map((g) => g.value)), look = frame.settings.look ?? "month";
   const root = h("div", { class: "standard", lang: LANG });
   el.replaceChildren(h("style", null, BASE + LEAF + STANDARD), root);
-  let details = null, away = null;
+  let details = null, away = null, picked = null, back = null;
 
   const range = (today) => {
     if (look !== "month") return [today, today + (look === "days" || look === "week" ? 7 : 22)];
@@ -1177,217 +1425,172 @@ function mountStandard(el, frame) {
     }
     return out;
   }
-  /** A plan as a row, by how wide it is: "full", "mid" with the time at the end, "slim" with it under the title, or "short" with only when it starts. */
-  function item(p, day, kind) {
-    const title = h("span", { class: "name" }, h("b", null, titleOf(p)), kind === "full" && h("span", { class: "w" }, ` ${names(p.groups)}`));
-    const time = h("span", { class: "t" }, kind !== "short" || p.allDay || p.to - p.from >= DAY ? words.on(p, day) : p.from < day * DAY ? `to ${words.time(p.to)}` : words.time(p.from));
-    return h("button", { class: "item", style: { "--one": p.groups[0].color }, key: `${day}${p.key}`, "aria-label": `${titleOf(p)}, ${words.on(p, day)}, ${names(p.groups)}`, onclick: () => show(p) }, kind === "full" || kind === "short" ? [time, faces(frame, p.groups), title] : [faces(frame, p.groups), title, time]);
-  }
-  const heading = (day, today, short, lean) => h("h2", null, h("button", { class: day === today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, today), onclick: () => page(day) }, short ? dated(day, { weekday: "short", day: "numeric" }) : lean && day > today + 1 ? dated(day, { weekday: "short", month: "short", day: "numeric" }) : dayName(day, today)));
-
-  /**
-   * Fills `box` with days, as whole rows. The rows are measured first, because long titles take two lines. When everything fits, the
-   * letters get larger, up to `most`. With `apart`, each day has a column of its own.
-   * `brief` leaves out when plans end before it leaves out plans. When someone wants other letters, `usual` is how large they'd be without
-   * that, in this box, and `time` how large times are next to titles. Then there may be fewer plans in larger ones, or nothing
-   * at all when they can't be `atLeast` so many times as large.
-   */
-  function fill(box, data, days, { most = 1, least = 1, apart = false, brief = false, usual, time, atLeast = 1, letters = USUAL } = {}) {
-    const em = parseFloat(getComputedStyle(box).fontSize) || 16, wide = box.clientWidth / em, tall = box.clientHeight / em;
-    const nothing = (day) => (day === data.today ? "Nothing more today" : "Nothing");
-    const attempt = (z, columns, short) => {
-      const each = wide / z / columns, kind = each >= 23 ? "full" : each >= 15.5 ? "mid" : short ? "short" : "slim", look = `${kind}${each < 10 ? " lean" : ""}`, own = kind === "full" ? 0.9 : look === "short lean" ? 0.76 : 0.85;
-      const style = { "--columns": columns, "font-size": `${z}em`, ...(time ? { "--t": `${time}em`, "--wide": Math.max(1, time / own) } : {}) }, sizing = h("div", { class: `list sizing ${look}`, style });
-      const rows = days.map(({ day, plans }) => ({ head: heading(day, data.today, apart, each < 10), items: plans.length ? plans.map((p) => item(p, day, kind)) : [h("p", { class: "item none" }, nothing(day))] }));
-      const more = h("button", { class: "item and" }, "and 3 more");
-      sizing.append(h("div", null, h("p"), rows.map((r) => [r.head, r.items]), more));
-      box.replaceChildren(sizing);
-      const high = (e) => e.getBoundingClientRect().height, heights = rows.map((r) => ({ head: high(r.head), items: r.items.map(high) }));
-      const room = box.clientHeight || Infinity, packed = apart ? heights.map((d) => pack([d], room, 1, high(more))) : [pack(heights, room, columns, high(more))];
-      return { z, columns, look, style, time: time ?? own, rows, whole: packed.every((p) => p.whole), used: Math.max(...packed.map((p) => p.used)) / em, parts: apart ? packed.map((p, day) => p.columns[0].map((part) => ({ ...part, day }))) : packed[0].columns };
-    };
-    const fits = (z) => (apart ? days.length : Math.max(1, Math.floor((wide / z + 1.2) / 15.7)));
-    // A column that's narrower than this would cut short what's in it.
-    most = Math.max(least, Math.min(most, wide / (apart ? days.length : 1) / 9.5));
-    let made = null;
-    const count = sum(days.map((d) => d.plans.length + 0.6));
-    // In a low tile, a day's column or next to a month, more plans matter more than when they end.
-    const search = (sizes) => { for (const short of tall < 14 || apart || brief ? [false, true] : [false]) for (const z of sizes) {
-      if (z > least && !apart && count * 1.6 * z > tall * fits(z)) continue; // so many that there's no need to try
-      for (let columns = apart ? days.length : 1; columns <= fits(z); columns++) if ((made = attempt(z, columns, short)).whole) return;
-    } };
-    if (usual) {
-      most = Infinity;
-      const put = (n) => search([(least = usual * n)]);
-      // Titles may go on a second line, but a time or a day must be there in full, unless it never was.
-      const shown = (day) => made.rows[day];
-      const cut = () => made.parts.flat().some(({ day, from, to }) => [shown(day).head, ...shown(day).items.slice(from, to)].some((e) => [...e.querySelectorAll(".t, button")].some(isCut)));
-      const before = letters.scale > 1 && (put(1), cut());
-      const fullest = (n) => {
-        const each = wide / (usual * n) / (apart ? days.length : 1);
-        if (n > 1 && each < 6.5) return -1;
-        put(n);
-        if (n > 1 && ((made.look.startsWith("short") && each < 9.5) || (!before && cut()))) return -1;
-        const parts = made.parts.flat(), first = parts.every((p) => p.to > p.from || !days[p.day].plans.length);
-        return !first || made.used > tall + 0.05 ? -1 : made.whole ? 0 : 1 + count - sum(parts.map((p) => p.to - p.from));
-      };
-      if (atLeast > 1 && fullest(atLeast) < 0) return null;
-      put(Math.max(letters.times((usual * em) / letters.em, fullest), atLeast > 1 ? atLeast : 0));
-    } else search(sizesFrom(most, least));
-    const { rows, look, style, parts } = made;
-    box.replaceChildren(h("div", { class: `list ${look}${apart ? " days" : ""}`, style }, parts.map((column) => h("div", null, column.map(({ day: i, from, to, left }) => {
-      const { day } = days[i];
-      return [from ? heading(day, data.today, apart, look.endsWith("lean")) : rows[i].head, rows[i].items.slice(from, to), left > 0 && h("button", { class: "item and", key: `m${day}`, onclick: () => page(day) }, to ? `and ${left} more` : `${left} events`)];
-    })))));
-    return { ...made, wide, tall };
-  }
-
   // ---- The looks -------------------------------------------------------------------------------------------------------
 
-  const toDay1 = (p) => page(Math.max(feed.data.today, dayOf(p.from)));
-  /** A box with what's next, as many as fit. */
-  function cards(box, plans, wide, tall, letters, z) {
-    const now = feed.now(), next = upcoming(plans, now, 12), fit = fitCards(wide, tall, next.length, letters), em = fit.z / z, rows = Math.ceil(fit.shown / fit.columns), each = tall / fit.z / rows - 0.5;
-    box.className = "cards";
-    box.style.setProperty("--columns", fit.columns);
-    box.style.setProperty("--lines", !fit.brief && each >= 6.8 ? 2 : 1);
-    box.style.setProperty("font-size", `${em}em`);
-    box.append(...next.slice(0, fit.shown).map((p) => soonCard(frame, words, p, now, { key: `s${p.key}`, act: () => toDay1(p), brief: fit.brief })));
-    if (!next.length) box.append(h("p", { class: "dim" }, "Nothing coming up"));
+  const toDay = (p) => page(Math.max(feed.data.today, dayOf(p.from))), finger = (room) => (!isSmall(room) && matchMedia("(pointer: coarse)").matches ? between(32, 2.1 * room.em, 44) / room.em : 0);
+  const soonestOf = (plans) => upcoming(plans, feed.now(), 1).find((p) => !p.allDay && dayOf(p.from) === feed.data.today);
+  const widest = (days) => Math.max(0, ...days.flatMap((d) => d.plans.map((p) => lineWide(words, p, d.day, feed.data.today, fontOf(root)))));
+  const nobody = (day, until) => { root.replaceChildren(bare(day, ["No events", until], () => frame.openFull())); return lettersIn(frame, roomIn(root, frame)); };
+  /** What's next, in a part of a tile: `wide` by `tall` in letters of `z`. With headings when there's room for a few days. */
+  function nextTo(plans, last, wide, tall, letters, z) {
+    const room = { wide: wide * z, tall: tall * z, em: letters.em }, small = isSmall(room), days = coming(feed.data, plans, last).filter((d) => d.plans.length), today = feed.data.today, font = fontOf(root);
+    if (room.tall / letters.small < 13 && room.wide < 26) {
+      const list = upcoming(plans, feed.now(), 30), sizes = letters.scale === 1 ? sizesFrom(1.1 / letters.small).filter((n) => list.length * NEXT.line * n * letters.small <= room.tall && room.wide / n / letters.small >= 14) : sizesFrom(Math.max(letters.scale, letters.small), letters.scale > 1 ? 1 : letters.scale), is = letters.small * (sizes.find((n) => room.wide / n / letters.small >= 9 && room.tall / n / letters.small >= 3) ?? 1);
+      const rows = Math.max(1, Math.floor(room.tall / is / NEXT.line + 0.02)), high = between(NEXT.line, room.tall / is / Math.min(rows, list.length), 1.9);
+      const box = nextLines(frame, words, list, { wide: room.wide / is - 0.6, high, rows, today, font, tap: page });
+      box.style.fontSize = `${is / z}em`;
+      return box;
+    }
+    const press = small ? 0 : finger(room), fit = fitAgenda(days.map((d) => Math.max(1, d.plans.length)), room.wide, room.tall, letters, { press, week: 7, most: 1.2, need: widest(days) });
+    const box = agenda(frame, words, { fit, days, wide: room.wide / fit.z, today, font, still: small, act: (p) => toDay(p), tap: page, soonest: soonestOf(plans) });
+    box.style.fontSize = `${fit.z / z}em`;
+    return box;
   }
 
   function months(data, plans, room, letters) {
-    const me = monthOf(data.today), first = startOfWeek(firstOf(me), words.first), end = firstOf({ y: me.y, m: me.m + 1 }), all = Math.ceil((end - first) / 7), named = plans.filter((p) => !p.hours);
-    const usual = fitMonth(room.wide, room.tall, all), fit = letters.scale === 1 ? usual : fitMonth(room.wide, room.tall, all, letters);
-    if (usual.weeks < all) {
-      // Too low for a month. Then what's next says more than a few of its weeks.
-      const now = feed.now(), [p] = upcoming(named, now, 1);
-      if (!p) { root.replaceChildren(bare(data.today, ["No events", "in the next two weeks"], () => frame.openFull())); return fitBare(root, letters); }
-      if (room.wide < 26) return nextLarge(frame, root, { words, p, now, room, letters, act: () => toDay1(p) });
-      const box = h("div");
-      setSize(root, frame, 1);
-      root.replaceChildren(h("div", { class: "tile bald" }, box));
-      return cards(box, named, room.wide, room.tall, letters, 1);
+    const now = feed.now(), me = monthOf(data.today), first = startOfWeek(firstOf(me), words.first), end = firstOf({ y: me.y, m: me.m + 1 }), all = Math.ceil((end - first) / 7), named = plans.filter((p) => !p.hours), next = upcoming(named, now, 40);
+    const lines = Math.max(1, ...Array.from({ length: all * 7 }, (_, i) => named.filter((p) => onDay(p, first + i)).length)), usual = fitMonth(room.wide, room.tall, all, letters.usual, Math.min(lines, 6)), fit = letters.scale === 1 ? usual : fitMonth(room.wide, room.tall, all, letters, Math.min(lines, 6));
+    if (usual.weeks < all || (next.length && isSmall(room) && !usual.beside && !usual.under)) {
+      // Too small for a month with what's next. Then that says more than a few of its weeks.
+      if (!next.length) return fitBare(root, nobody(data.today, "in the next two weeks"));
+      return drawSmall(frame, root, { words, list: next, now, today: data.today, room, letters, act: toDay });
     }
     // With nothing to say next to it, a month has all of the tile.
-    if (!upcoming(named, feed.now(), 1).length) delete fit.beside, delete fit.under;
-    // A month next to one narrow card is no use to anyone: then it's only the month, and larger.
-    if (fit.beside && room.wide - (fit.beside + 1) * fit.z < CARD.wide * 0.9) delete fit.beside;
+    if (!next.length) delete fit.beside, delete fit.under;
+    // And with little to say under it, it has what's left.
+    if (fit.under && !fit.titles && next.length < 8) fit.under = Math.max(fit.under, Math.min(all * 2.6 + 1.2, room.tall / fit.z - (fit.header ? 1.95 : 0) - (next.length * 3.4 + 0.5) / fit.z));
     const { z, titles, weeks } = fit, w = room.wide / z, t = room.tall / z, font = fontOf(root);
     // Fewer weeks than a month has begin with this one.
     const start = weeks < all ? startOfWeek(data.today, words.first) : first, wide = (fit.beside ?? w) / 7, header = fit.header ? 1.95 : 0, tall = ((fit.under ?? t - header) - 1.2) / weeks;
     setSize(root, frame, z);
     const grid = h("div", { class: `weeks${titles ? " titles" : tall < 2.5 ? " tight" : ""}`, style: wide < 1.2 ? { "font-size": `${wide / 1.2}em` } : {} }, weekNames(start, wide),
-      monthGrid({ plans: named, start, weeks, me, today: data.today, wide, tall, words, font, titles, tap: page, people: Math.max(2, Math.min(4, Math.floor(wide / 0.9))) }));
-    const next = fit.beside || fit.under ? h("div") : null, [soonest] = !next && titles && w >= 21 ? upcoming(named, feed.now(), 1) : [];
+      monthGrid({ plans: named, start, weeks, me, today: data.today, wide, tall, words, font, titles, tap: page, least: between(0.74, 15 / (z * room.em * LAB.font), 0.9), people: Math.max(2, Math.min(4, Math.floor(wide / 0.9))) }));
+    const side = (fit.beside || fit.under) && nextTo(named, range(data.today)[1], fit.beside ? w - fit.beside - 1 : w, fit.beside ? t : t - header - fit.under - 0.3, letters, z), [soonest] = !side && titles && w >= 21 ? next : [];
     const title = h("button", { class: "big", onclick: () => frame.openFull() }, dated(data.today, { month: "long" }));
-    const named1 = (what) => h("div", { class: `tile${fit.header ? "" : " bald"}` }, fit.header && (soonest ? h("div", { class: "head2" }, title, h("button", { class: "hint", key: "next", onclick: () => toDay1(soonest) }, faces(frame, soonest.groups), h("b", null, titleOf(soonest)), h("span", null, soonText(soonest, feed.now())))) : title), what);
-    root.replaceChildren(fit.beside ? h("div", { class: "split stretch", style: { "grid-template-columns": `${fit.beside}em minmax(0, 1fr)` } }, named1(grid), next)
-      : named1(next ? h("div", { class: "split stretch", style: { "grid-template-rows": `${fit.under}em minmax(0, 1fr)` } }, grid, next) : grid));
-    if (next) cards(next, named, fit.beside ? room.wide - (fit.beside + 1) * z : room.wide, fit.beside ? room.tall : room.tall - (header + fit.under + 0.5) * z, letters, z);
+    const whole = (what) => h("div", { class: `tile${fit.header ? "" : " bald"}` }, fit.header && (soonest ? h("div", { class: "head2" }, title, h("button", { class: "hint", key: "next", onclick: () => toDay(soonest) }, faces(frame, soonest.groups), h("b", null, titleOf(soonest)), h("span", null, soonText(soonest, now)))) : title), what);
+    root.replaceChildren(fit.beside ? h("div", { class: "split stretch", style: { "grid-template-columns": `${fit.beside}em minmax(0, 1fr)` } }, whole(grid), side)
+      : whole(side ? h("div", { class: "split stretch", style: { "grid-template-rows": `${fit.under}em minmax(0, 1fr)`, gap: ".3em" } }, grid, side) : grid));
   }
 
-  /** Seven days from today: next to each other, or under each other. */
+  /** Seven days from today. With room for both, they're under each other next to one day by the hour. Else next to each other, or under each other. */
   function week(data, plans, room, letters) {
-    const now = feed.now(), named = plans.filter((p) => !p.hours);
-    const counts = Array.from({ length: 7 }, (_, i) => inOrder(named, data.today + i).filter((p) => i || p.allDay || p.to > now || p.from >= now).length);
-    const fit = fitWeek(counts, room.wide, room.tall, letters, matchMedia("(pointer: coarse)").matches ? 44 / room.em : 0), { z } = fit;
+    const now = feed.now(), named = plans.filter((p) => !p.hours), today = data.today, font = fontOf(root), press = finger(room) || (matchMedia("(pointer: coarse)").matches ? 32 / room.em : 0);
+    const counts = Array.from({ length: 7 }, (_, i) => inOrder(named, today + i).filter((p) => i || p.allDay || p.to > now || p.from >= now).length);
+    const people = data.groups.filter((g) => g.id !== "everyone" && (wanted.size ? wanted.has(g.id) : !g.past)), both = fitSplit(counts, people.length, room.wide, room.tall, letters, press);
+    if (both) return setSize(root, frame, both.z), root.replaceChildren(h("div", { class: "both", style: { "grid-template-columns": `${both.left}em minmax(0, 1fr)` } },
+      weekList(frame, { plans: named, rows: both.rows, flat: both.flat, today, now, wide: both.left - 0.8, words, font, chosen: picked ?? today, tap: (day) => pick(day === today ? null : day) }),
+      details ? h("div", { class: "aside" }, detailsOf(frame, words, data, details), h("button", { class: "close", "aria-label": "Close", onclick: () => show(null) }, icon("close"))) : hoursOf(data, plans, people, picked ?? today, { ...both, em: room.em }, room.tall / both.z)));
+    const whole = (z, listed) => (listed ? named.every((p) => dayOf(p.from) >= today + 7 || widthOf(titleOf(p), font) + widthOf(p.allDay ? "All day" : words.time(p.from), font) * 0.9 + 7.2 <= room.wide / z) : weekFits({ plans: named, start: today, wide: room.wide / z / 7, tall: room.tall / z, font }));
+    const fit = fitWeek(counts, room.wide, room.tall, letters, press, whole), { z } = fit;
     setSize(root, frame, z);
-    root.replaceChildren(fit.look === "columns" ? weekColumns({ plans: named, start: data.today, today: data.today, now, wide: room.wide / z / 7, tall: room.tall / z, words, font: fontOf(root), tap: page })
-      : weekList(frame, { plans: named, rows: fit.rows, flat: fit.flat, today: data.today, now, wide: room.wide / z, words, tap: page }));
+    root.replaceChildren(fit.look === "columns" ? weekColumns({ plans: named, start: today, today, now, wide: room.wide / z / 7, tall: room.tall / z, words, font, tap: page, least: between(0.74, 15 / (z * room.em), 0.9), low: room.tall / z < 17 })
+      : weekList(frame, { plans: named, rows: fit.rows, flat: fit.flat, today, now, wide: room.wide / z, words, font, tap: page }));
+  }
+  /** Another day on the right, for a minute. */
+  const pick = (day) => { clearTimeout(back); details = null; clearTimeout(away); picked = day; if (day !== null) back = setTimeout(() => pick(null), 60_000); feed.redraw(); };
+  /** What's timed on a day, cut to the hours that are shown, and how many are outside of them. */
+  function cutTo(plans, day, from, to, today) {
+    const a = day * DAY, cut = (min) => between(a + from * 60, min, a + to * 60), timed = plans.filter((p) => !p.allDay && p.to - p.from < DAY && onDay(p, day));
+    return { shown: timed.filter((p) => cut(p.to) > cut(p.from) || (p.to === p.from && cut(p.from) === p.from)).map((p) => ({ ...p, real: p, from: cut(p.from), to: cut(p.to) })), left: timed.filter((p) => !p.hours && (p.from >= a + to * 60 || (p.to <= a + from * 60 && day > today))).length };
+  }
+  const spansOf = (plans, day) => plans.filter((p) => !p.allDay && !p.hours && p.to - p.from < DAY && onDay(p, day)).map((p) => [Math.max(0, p.from - day * DAY), Math.min(DAY, p.to - day * DAY)]);
+  /** Someone's own copy of an event for several people, for their column. */
+  const mine = (p, g) => (p.groups.length > 1 || p.groups[0].id !== g.id ? { ...p, groups: [g], key: `${g.id}${p.key}` } : p);
+
+  /** One day by the hour, with a column for each person. */
+  function hoursOf(data, plans, people, day, fit, tall) {
+    const today = data.today, font = fontOf(root), here = plans.filter((p) => onDay(p, day)), busy = people.filter((g) => here.some((p) => p.groups.some((q) => q.id === g.id))), space = fit.right - SPLIT.side - 0.1;
+    // Everyone has a column when those can be read, or else those who have something. Or else it's all in one.
+    const who1 = space / people.length >= SPLIT.each ? people : busy.length && space / busy.length >= SPLIT.each ? busy : [], ids = who1.map((g) => g.id), each = space / Math.max(1, who1.length);
+    const isWhole = (p) => p.allDay || p.to - p.from >= DAY, whole = inOrder(here.filter(isWhole), day), timed = here.filter((p) => !isWhole(p));
+    // Whole days, each over the columns of whoever they're for.
+    const used = [], chips = whole.map((p) => {
+      const mine = ids.map((id, i) => (p.groups.some((g) => g.id === id) ? i : -1)).filter((i) => i >= 0), a = mine.length ? mine[0] : 0, b = mine.length ? mine.at(-1) + 1 : Math.max(1, ids.length);
+      let lane = 0;
+      while (used[lane]?.some(([c, d]) => a < d && b > c)) lane++;
+      (used[lane] ??= []).push([a, b]);
+      return { p, a, b, lane };
+    }), most = used.length > 3 ? 2 : 3, hidden = chips.filter((c) => c.lane >= most).length, lanes = Math.min(used.length, 3);
+    const top = 2.3 + (who1.length ? 2.05 : busy.length ? 2.05 : 0) + lanes * 1.6 + 0.3;
+    const free = tall - top - 0.5, [from, to] = hoursFor(spansOf(timed, day), free, day === today ? feed.now() % DAY : null), cut = cutTo(timed, day, from, to, today), hourHeight = (free - (cut.left ? 1.3 : 0)) / (to - from);
+    const over = [], columns = (who1.length ? who1 : [null]).map((g) => ({ day, label: g?.name ?? longDay(day, today), wide: g ? each : space, plans: g ? [] : cut.shown }));
+    if (who1.length) for (const p of cut.shown) {
+      const span = p.hours ? null : spanOf(p, ids, cut.shown);
+      if (span) over.push({ plan: p, day, ...span });
+      else who1.forEach((g, i) => { if (p.groups.some((q) => q.id === g.id || q.id === "everyone")) columns[i].plans.push(p.hours ? p : mine(p, g)); });
+    }
+    const cols = { "grid-template-columns": `${SPLIT.side}em repeat(${Math.max(1, who1.length)}, minmax(0, 1fr))` };
+    return h("div", { class: "right1" },
+      h("button", { class: "day1", key: "day", onclick: () => page(day) }, h("b", null, dayName(day, today).split(",")[0]), h("span", null, dated(day, day < today + 2 ? { weekday: "long", month: "long", day: "numeric" } : { month: "long", day: "numeric" }))),
+      who1.length > 0 && h("div", { class: "names1", style: cols }, h("span"), who1.map((g) => h("span", null, who(frame, g), h("b", null, g.name)))),
+      !who1.length && busy.length > 0 && h("div", { class: "names1 all" }, busy.map((g) => h("span", { title: g.name }, who(frame, g), sum(busy.map((q) => widthOf(q.name, font) + 2.6)) <= space && h("b", null, g.name)))),
+      lanes > 0 && h("div", { class: "whole1", style: cols }, chips.filter((c) => c.lane < most).map(({ p, a, b, lane }) => h("button", { class: "chip", key: `w${p.key}`, style: { "--c": soft(p, 46), "grid-area": `${lane + 1} / ${a + 2} / auto / ${b + 2}` }, onclick: () => show(p) }, titleOf(p))), hidden > 0 && h("button", { class: "later", style: { "grid-area": "3 / 2 / auto / -1" }, onclick: () => page(day) }, `+${hidden} more`)),
+      layered(frame, { columns, over, words, now: feed.now(), today, from, to, hourHeight, side: SPLIT.side, open: show, font, px: fit.z * fit.em, told: !who1.length && people.length > 0 }),
+      cut.left > 0 && h("button", { class: "later", key: "later", onclick: () => page(day) }, `and ${cut.left} more`));
   }
 
-  function several(data, plans, room, letters, usual, most = letters) {
-    const now = feed.now(), side = 2.9;
-    const timed = plans.filter((p) => !p.allDay && p.to - p.from < DAY);
-    // So many at the same time that nobody could read them next to each other: then it's a list too.
-    const crowd = (count) => Math.max(1, ...Array.from({ length: count }, (_, i) => sideBySide(timed.filter((p) => !p.hours && onDay(p, data.today + i))).map((s) => s.of)).flat());
-    /** As many days as fit next to each other in letters of `z`. In a low tile each day is a list instead. */
-    const days = (z) => {
-      const w = room.wide / z, t = room.tall / z, wide = w - side, count = between(1, Math.floor(wide / 7), 7), hourly = t >= 17 && wide / count / crowd(count) >= 2.2;
-      return { w, t, z, hourly, across: hourly ? count : between(1, Math.floor(w / 8.6), 7) };
+  /** A few days next to each other, with their hours. In a low tile each day is a list instead. */
+  function several(data, plans, room, letters) {
+    const now = feed.now(), side = 2.9, today = data.today, font = fontOf(root), named = plans.filter((p) => !p.hours), list7 = Array.from({ length: 7 }, (_, i) => today + i), long = (p) => p.allDay || p.to - p.from >= DAY;
+    const lanes = lanesOf(named.filter(long), today), deep = (n) => Math.max(-1, ...lanes.filter((l) => l.from < n).map((l) => l.lane)) + 1;
+    /** What fits in letters of `z`, or null when those hours couldn't be read. Names are shorter before there are fewer days than usual. */
+    const base = between(1, Math.floor((room.wide - side) / 7), 7), at = (z) => { let it = null; for (const most of [8, 6, 4.6, 3.6]) { it = tryAt(z, most); if (!it || it.wide.length >= base) break; } return it; };
+    const tryAt = (z, most) => {
+      const w = room.wide / z, t = room.tall / z, lines = Math.min(deep(7), t < 30 ? 2 : 4), header = t >= 30 ? 1.9 : 0;
+      if (t < 21 && room.tall / Math.max(1, z) < 17) return null;
+      const free = t - header - 2.9 - lines * 1.45 - 0.9, [from, to] = hoursFor(list7.flatMap((d) => spansOf(named, d)), free, now % DAY), hh = free / (to - from), shortest = ((1.35 * BLOCK.font) / hh) * 60, near = ((1.5 * BLOCK.font) / hh) * 60;
+      const needs = list7.map((day) => Math.max(0, ...layersOf(cutTo(named, day, from, to, today).shown, near, shortest).map((s) => wantsWide(s, font, hh, most)))), wide = shareDays(needs, w - side - 0.1, most > 6 ? 5.6 : 4.8);
+      return wide.length === 1 && needs[0] > wide[0] ? null : { z, w, t, header, wide };
     };
-    // As large as it can be with a day's hours.
-    let fit = days(sizesFrom(1.5).find((n) => room.tall / n >= 36 && room.wide / n >= (room.wide > 33 ? 33 : 18)) ?? 1);
-    if (usual) {
-      const before = fit;
-      const other = (n) => {
-        const it = days(before.z * n), row = n > 1 ? (9.6 * usual.rows) / before.z : 8.6, columns = between(1, Math.floor(it.w / row), 7);
-        if (n < 1) return { ...it, hourly: before.hourly, across: before.hourly ? before.across : columns, ...(it.hourly && before.hourly ? it : {}) };
-        return it.hourly ? it : { ...it, across: columns };
-      };
-      fit = other(most.times(before.z, (n) => { const it = other(n); return it.hourly ? (before.hourly ? 7 - it.across : -1) : it.w < 9.6 || it.t < 4 ? -1 : 17 - it.across; }));
+    const usual = sizesFrom(1.4, letters.small).map(at).find((it) => it?.wide.length === 7) ?? at(letters.small);
+    const fit = !usual || letters.scale === 1 ? usual : at(usual.z * letters.times(usual.z, (n) => { const it = at(usual.z * n); return it ? 7 - it.wide.length : -1; })) ?? usual;
+    if (!fit) {
+      const days = coming(data, plans, today + 7, true), press = finger(room), fits = (high) => fitLists(days.map((d) => d.plans.length), room.wide, room.tall, letters, high, widest(days)), roomy = fits(press), still = isSmall(room) || roomy.left > 0, one = still ? fits(0) : roomy; // days that are full are pressed as a whole
+      if (one.across === 1) return list(data, plans, room, letters, days);
+      setSize(root, frame, one.z);
+      return root.replaceChildren(agenda(frame, words, { fit: one, days, wide: room.wide / one.z, today, font, still, act: (p) => show(p), tap: page, lists: true }));
     }
-    const { z, w, t, hourly, across } = fit, header = t >= 20;
+    const { z, t, header, wide } = fit, across = wide.length, days = list7.slice(0, across), cols = { "grid-template-columns": `${side}em ${wide.map((n) => `${n}em`).join(" ")}` };
     setSize(root, frame, z);
-    if (!hourly) {
-      const box = h("div");
-      root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && month(data.today), box));
-      // One day next to nothing is a narrow list, with the days after it underneath.
-      const larger = usual ? Math.max(1, z / usual.z) : 1, days = coming(data, plans, data.today + (across > 1 ? across : 7), true);
-      const made = fill(box, data, days, { most: 1.3, apart: across > 1, letters, atLeast: larger, usual: usual && usual.rows / z, time: usual && (usual.time ?? 0.85) });
-      if (!made) return several(data, plans, room, letters, usual, lettersFor(larger - 0.05, room.em));
-      return { z, rows: z * made.z, time: made.time };
-    }
-    const list = Array.from({ length: across }, (_, i) => data.today + i), cols = { "grid-template-columns": `${side}em repeat(${across}, minmax(0, 1fr))` };
-    const lanes = lanesOf(plans.filter((p) => !p.hours && (p.allDay || p.to - p.from >= DAY)), data.today).filter((l) => l.from < across);
-    const deepest = Math.max(-1, ...lanes.map((l) => l.lane)), lines = Math.min(deepest + 1, t < 26 ? 2 : 4), shown = lanes.filter((l) => l.lane < (deepest >= lines ? lines - 1 : lines));
-    const over = list.map((_, i) => lanes.filter((l) => !shown.includes(l) && l.from <= i && l.to > i).length);
-    const strip = lines > 0 && h("div", { class: "whole", style: cols }, shown.map(({ plan: p, lane, from, to }) => h("button", { class: "chip", key: `w${p.key}`, style: { "--c": soft(p, 46), "grid-area": `${lane + 1} / ${from + 2} / auto / ${Math.min(to, across) + 2}` }, onclick: () => show(p) }, titleOf(p))),
-      over.map((n, i) => n > 0 && h("button", { class: "later", key: `o${i}`, style: { "grid-area": `${lines} / ${i + 2}` }, onclick: () => page(list[i]) }, `+${n}`)));
-
-    const box = h("div", { class: "hoursbox" }), some = h("div", { class: "some" }, h("div", { class: "heads", style: cols }, h("span"), list.map((day) => h("button", { class: day === data.today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, data.today), onclick: () => page(day) }, h("small", null, dated(day, { weekday: "short" })), h("b", null, String(new Date(day * 86_400_000).getUTCDate()))))), strip || h("span"), box);
-    root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && month(data.today), some));
-
-    // The hours get what's left.
-    const spans = list.flatMap((day) => timed.filter((p) => !p.hours && onDay(p, day)).map((p) => [Math.max(0, p.from - day * DAY), Math.min(DAY, p.to - day * DAY)]));
-    const free = box.clientHeight / (parseFloat(getComputedStyle(box).fontSize) || 16) - 0.9, [from, to] = hoursFor(spans, free, now % DAY), cut = (min, day) => between(day * DAY + from * 60, min, day * DAY + to * 60);
-    // What's at other hours is counted, except for what's over.
-    const out = list.map((day) => timed.filter((p) => !p.hours && onDay(p, day) && (p.from >= day * DAY + to * 60 || (p.to <= day * DAY + from * 60 && day > data.today))).length), foot = out.some(Boolean);
-    const hourHeight = (free - (foot ? 1.2 : 0)) / (to - from);
-    const columns = list.map((day) => ({ day, label: longDay(day, data.today), plans: timed.filter((p) => onDay(p, day) && cut(p.to, day) > cut(p.from, day)).map((p) => ({ ...p, real: p, from: cut(p.from, day), to: cut(p.to, day) })) }));
-    const hours = hoursGrid({ columns, words, now, today: data.today, hourHeight, side, open: show, lowest: letters.press(1.3, z) });
-    hours.style.setProperty("margin-top", `${0.45 - from * hourHeight}em`);
-    box.append(hours);
-    if (foot) some.append(h("div", { class: "later", style: cols }, h("span"), out.map((n, i) => (n ? h("button", { class: "later", key: `l${i}`, onclick: () => page(list[i]) }, `and ${n} more`) : h("span")))));
-    // Whole lines only: first without the time, and then as much of the title as there's room for.
-    for (const block of hours.querySelectorAll(".block")) {
-      const title = block.querySelector("b"), line = parseFloat(getComputedStyle(title).lineHeight) || 16, high = block.clientHeight - line * 0.4;
-      if (block.scrollHeight > block.clientHeight + 1) block.querySelector("small")?.remove();
-      title.style.setProperty("--lines", Math.max(1, Math.floor(high / line)));
-    }
-    return { z, rows: z };
+    const lines = Math.min(deep(across), t < 30 ? 2 : 4), mineL = lanes.filter((l) => l.from < across), shown = mineL.filter((l) => l.lane < (deep(across) > lines ? lines - 1 : lines)), hidden = days.map((_, i) => mineL.filter((l) => !shown.includes(l) && l.from <= i && l.to > i).length);
+    const free = t - header - 2.9 - lines * 1.45 - 0.9, spans = days.flatMap((d) => spansOf(named, d)), [from, to] = hoursFor(spans, free, now % DAY), cut = days.map((day) => cutTo(plans, day, from, to, today)), foot = cut.some((c) => c.left), hourHeight = (free - (foot ? 1.3 : 0)) / (to - from);
+    root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header > 0 && month(today), h("div", { class: "some" },
+      h("div", { class: "heads", style: cols }, h("span"), days.map((day) => h("button", { class: day === today ? "today" : "", key: `h${day}`, "aria-label": longDay(day, today), onclick: () => page(day) }, h("small", null, dated(day, { weekday: "short" })), h("b", null, numberOf(day))))),
+      lines > 0 && h("div", { class: "whole", style: cols }, shown.map(({ plan: p, lane, from: a, to: b }) => h("button", { class: "chip", key: `w${p.key}`, style: { "--c": soft(p, 46), "grid-area": `${lane + 1} / ${a + 2} / auto / ${Math.min(b, across) + 2}` }, onclick: () => show(p) }, titleOf(p))),
+        hidden.map((n, i) => n > 0 && h("button", { class: "later", key: `o${i}`, style: { "grid-area": `${lines} / ${i + 2}` }, onclick: () => page(days[i]) }, `+${n}`))),
+      layered(frame, { columns: days.map((day, i) => ({ day, label: longDay(day, today), wide: wide[i], plans: cut[i].shown })), words, now, today, from, to, hourHeight, side, open: show, font, px: z * room.em }),
+      foot && h("div", { class: "later", style: cols }, h("span"), cut.map(({ left }, i) => (left ? h("button", { class: "later", key: `l${i}`, onclick: () => page(days[i]) }, wide[i] < 8 ? `+${left}` : `and ${left} more`) : h("span")))))));
   }
 
-  function list(data, plans, room, letters, usual, most = letters) {
-    const days = coming(data, plans, data.today + 22), any = days.some((d) => d.plans.length);
-    if (!any) { root.replaceChildren(bare(data.today, ["No events", "in the next three weeks"], () => frame.openFull())); return void (usual && fitBare(root, letters)); }
-    const own = usual ? most.times(1, () => 0) : 1, header = room.tall / own >= 13, box = h("div"), least = between(1, Math.min(room.wide / 15, room.tall / 22), 1.4);
-    const how = { most: 2.2, least, letters, atLeast: Math.max(1, own), usual: usual && usual.rows / own, time: usual?.time };
-    setSize(root, frame, own);
-    const alone = () => { root.replaceChildren(h("div", { class: `tile${header ? "" : " bald"}` }, header && h("button", { class: "big", onclick: () => frame.openFull() }, "Coming up"), box)); return fill(box, data, days, how); };
-    const made = alone();
-    if (!made) return list(data, plans, room, letters, usual, lettersFor(own - 0.05, room.em)); // a larger title mustn't leave too little room
-    const rows = { rows: made.z, time: made.time };
-    // A few plans don't fill a tile. Then today's date goes with them.
-    const beside = room.wide > room.tall && room.wide >= 15 * own; // or else above
-    if (!made.whole || made.columns > 1) return rows;
-    if (!beside && made.tall - made.used < 4.2) { box.firstChild.style.setProperty("align-content", "center"); return rows; }
-    if (usual && !usual.leaf) return rows;
-    const next = h("div");
-    root.replaceChildren(h("div", { class: `split ${beside ? "beside" : "above"}`, style: beside ? {} : { "grid-template-rows": `minmax(0, ${27 / own}em) ${made.used + 0.2}em` } }, bare(data.today, [], () => frame.openFull(), own), next));
-    const again = fill(next, data, days, how), leaf = root.querySelector(".leaf"), high = leaf.offsetHeight;
-    if (!usual) return { rows: again.z, time: again.time, leaf: high };
-    // As much larger or smaller as the letters are, or else not at all.
-    const wanted = again && (usual.leaf * again.z * own) / usual.rows;
-    if (!again?.whole || again.z < made.z || wanted > high + 1) { alone(); return rows; }
-    leaf.style.setProperty("--h", `${wanted}px`);
+  /** What's coming, day by day. */
+  function list(data, plans, room, letters, days = coming(data, plans, data.today + 22)) {
+    if (!days.some((d) => d.plans.length)) return fitBare(root, nobody(data.today, "in the next three weeks"));
+    const press = finger(room), still = isSmall(room), today = data.today, font = fontOf(root), counts = days.map((d) => Math.max(1, d.plans.length)), until = days.findIndex((d) => d.day >= today + 7), week = until < 0 ? days.length : until;
+    const put = (wide, tall) => { const fit = fitAgenda(counts, wide, tall, letters, { press, week, need: widest(days.slice(0, 10)) }), box = agenda(frame, words, { fit, days, wide: wide / fit.z, today, font, still, act: (p) => show(p), tap: page, soonest: soonestOf(plans) }); return { fit, box }; };
+    const { fit, box } = put(room.wide, room.tall), { z } = fit, tall = room.tall / z;
+    setSize(root, frame, z);
+    root.replaceChildren(box);
+    // A few events don't fill a tile. Then today's date goes with them: next to them, or above.
+    const beside = room.wide > room.tall && room.wide >= 15 * z, left = tall - fit.used;
+    if (!fit.whole || fit.columns > 1 || still) return;
+    if (beside && left > tall * 0.15) {
+      const again = put((room.wide - z) * 0.58, room.tall);
+      if (!again.fit.whole || again.fit.z < z * 0.85) return;
+      setSize(root, frame, again.fit.z);
+      root.replaceChildren(h("div", { class: "split beside" }, bare(today, [], () => frame.openFull(), 1), again.box));
+      again.box.style.alignContent = "center";
+    } else if (!beside && left >= 4.2) root.replaceChildren(h("div", { class: "split above", style: { "grid-template-rows": `minmax(0, 27em) ${fit.used + 0.2}em` } }, bare(today, [], () => frame.openFull(), 1), box));
+    else return void (box.style.alignContent = "center");
+    const leaf = root.querySelector(".leaf");
+    if (letters.scale < 1 && leaf) leaf.style.setProperty("--h", `${leaf.offsetHeight * letters.scale}px`);
   }
 
   function draw(data, problem) {
     const groups = data ? data.groups.filter((g) => (wanted.size ? wanted.has(g.id) : !g.past)) : [], say = emptyWords(data, problem, groups.length, maySetUp(frame)), room = roomIn(root, frame), letters = lettersIn(frame, room);
     if (say) { root.replaceChildren(bare(data?.today ?? todayHere(), say, () => (data && !data.any && maySetUp(frame) ? frame.openSetup() : frame.openFull()))); fitBare(root, letters); return void (!data && problem && hug(root)); }
-    if (details) {
+    const plans = choose(data.plans, (c) => !wanted.size || wanted.has(c.group)), put = { days: several, list, week }[look] ?? months;
+    // The week keeps its left side, and opens an event on the right.
+    if (details && !(put === week && fitSplit(Array(7).fill(1), 1, room.wide, room.tall, letters))) {
       // What doesn't fit scrolls, so this only has to be wide enough.
       const usual = between(1, Math.min(room.wide / 24, room.tall / 13), 1.7), larger = letters.times(usual, (n) => (room.wide / (usual * n) >= 13 ? 0 : -1)), z = usual * larger, day = Math.max(data.today, dayOf(details.from));
       setSize(root, frame, z);
@@ -1397,16 +1600,12 @@ function mountStandard(el, frame) {
       root.replaceChildren(beside || above ? h("div", { class: `split ${beside ? "beside" : "above"}`, style: above ? { "grid-template-rows": `${12 / larger}em minmax(0, 1fr)` } : {} }, bare(day, [], () => page(day), larger), aside) : aside);
       return fitBare(root, letters);
     }
-    const views = { days: several, list, week }, plans = choose(data.plans, (c) => !wanted.size || wanted.has(c.group)), put = views[look] ?? months;
-    if (put === months || put === week) return put(data, plans, room, letters);
-    // First as it usually is, because other letters are so many times as large as those.
-    const usual = put(data, plans, room, USUAL);
-    if (letters.scale !== 1) put(data, plans, room, letters, usual ?? {});
+    put(data, plans, room, letters);
   }
   // Someone reading the details keeps them while the wall goes on.
   const feed = live(el, frame, { range, draw: (data, problem) => { if (details && root.querySelector(".aside")) { if (root.shown === details) return; } root.shown = details; draw(data, problem); } }), fonts = onFonts(() => feed.redraw());
   void feed.load();
-  return () => { clearTimeout(away); fonts(); feed.done(); };
+  return () => { clearTimeout(away); clearTimeout(back); fonts(); feed.done(); };
 }
 
 // ---- The full page ----------------------------------------------------------------------------------------------------------
