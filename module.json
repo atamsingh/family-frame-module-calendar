@@ -1,8 +1,8 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Reads Google, Apple, Outlook and any other calendar with a private iCal link, and you can add plans that are kept on your frame.",
-  "version": "1.3.2",
+  "description": "Your calendars on the wall, by person or by what they're for. See who's busy and when, or a month, a few days or a list. Shows Google calendars and saves events in them, reads Apple, Outlook and others from a private iCal link, and keeps events on your frame.",
+  "version": "1.4.0",
   "contract": 1,
   "views": [
     { "id": "compact", "sizes": ["12x3", "6x3", "12x4", "12x6", "8x3", "6x4", "12x2"], "min": "4x2", "max": "24x12" },
@@ -31,19 +31,19 @@
   ],
   "actions": [
     {
-      "id": "plans", "title": "See plans", "kind": "look",
-      "description": "The plans between two days, in order: linked calendars and plans kept on the frame together. Without days, today and the 6 days after it. Each has an id, who or what it's for, and can_change. The end of whole days is the last day itself. \"Busy\" means the title is private. Also gives regular_hours, which are the same every week, and groups: the names that \"for\" can be. To find something, search a long stretch, up to 370 days.",
+      "id": "plans", "title": "See events", "kind": "look",
+      "description": "The events between two days, in order: from calendars and kept on the frame together. Without days, today and the 6 days after it. Each has an id, who or what it's for, and can_change. The end of whole days is the last day itself. \"Busy\" means the title is private. Also gives regular_hours, which are the same every week, groups: the names that \"for\" can be, and google_calendars_to_save_in: where new events for each of them can go. To find something, search a long stretch, up to 370 days.",
       "input": { "properties": {
         "from": { "type": "string", "format": "date", "description": "First day, like 2027-01-12" },
         "to": { "type": "string", "format": "date", "description": "Last day, included" },
-        "search": { "type": "string", "description": "Only plans with these words in the title, place or notes" },
-        "for": { "type": "string", "description": "Only plans for this person or group, by name. Plans for the whole family are under Everyone" },
+        "search": { "type": "string", "description": "Only events with these words in the title, place or notes" },
+        "for": { "type": "string", "description": "Only events for this person or group, by name. Events for the whole family are under Everyone" },
         "notes": { "type": "boolean", "description": "true to get the notes too. Otherwise has_notes says there are some" }
       } }
     },
     {
-      "id": "add", "title": "Add plans", "kind": "change",
-      "description": "Adds plans that are kept on the frame. They show on the wall, and not in anyone's Google or Apple calendar. Send all of them in one call, up to 60, like everything on a photo of a schedule. Something that's the same every week is one plan that repeats. For two people, add it once for each. A plan with the same title, start and group as one that's there isn't added again, so sending a list twice is harmless. Comes back with added, already_there, and problems for those that need fixing: send only those again. Times are the family's, without a time zone.",
+      "id": "add", "title": "Add events", "kind": "change",
+      "description": "Adds events. Each goes in the Google calendar of whoever it's for when the frame has one, and otherwise it's kept only on this frame; saved_in says which. Send all of them in one call, up to 60, like everything on a photo of a schedule. Something that's the same every week is one event that repeats. For two people, add it once for each. An event with the same title, start and group as one that's there isn't added again, so sending a list twice is harmless. Comes back with added, already_there, and problems for those that need fixing: send only those again. Times are the family's, without a time zone.",
       "input": { "properties": { "plans": { "type": "array", "minItems": 1, "maxItems": 60, "items": {
         "type": "object", "additionalProperties": false,
         "properties": {
@@ -55,14 +55,15 @@
           "notes": { "type": "string" },
           "repeat": { "enum": ["never", "daily", "weekly", "every 2 weeks", "monthly", "yearly"] },
           "weekdays": { "type": "array", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, "description": "For weekly or every 2 weeks, when it is on more days than the one it starts on" },
-          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Left out, it goes on" }
+          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Left out, it goes on" },
+          "calendar": { "type": "string", "description": "Only when someone says where: one of google_calendars_to_save_in for whoever it's for, or \"only on this frame\"" }
         },
         "required": ["title", "for", "start"]
       } } }, "required": ["plans"] }
     },
     {
-      "id": "change", "title": "Change plans", "kind": "change",
-      "description": "Changes plans that have can_change true, by the id from calendar_plans. Give only what should be different; empty text takes a place or notes away. A plan that repeats changes on all of its days: with the id of one day, say where that day's plan should go and the others move the same way. For a single day of it, remove that day and add a plan. Changing how often it repeats starts it anew from that day. Comes back with changed, and problems.",
+      "id": "change", "title": "Change events", "kind": "change",
+      "description": "Changes events that have can_change true, by the id from calendar_plans, also in Google. Give only what should be different; empty text takes a place or notes away. An event that repeats changes on all of its days, unless only_this_day is true: with the id of one day, say where that day's event should go and the others move the same way. Changing how often it repeats starts it anew from that day. One in Google can't be given to someone else: add it for them and remove this one. Comes back with changed, and problems.",
       "input": { "properties": { "plans": { "type": "array", "minItems": 1, "maxItems": 60, "items": {
         "type": "object", "additionalProperties": false,
         "properties": {
@@ -70,22 +71,23 @@
           "title": { "type": "string" },
           "for": { "type": "string", "description": "A name, to give it to someone else" },
           "start": { "type": "string", "description": "When it should start. Without a time, it is a whole day" },
-          "end": { "type": "string", "description": "Left out, the plan lasts as long as before" },
+          "end": { "type": "string", "description": "Left out, the event lasts as long as before" },
           "place": { "type": "string" },
           "notes": { "type": "string" },
           "repeat": { "enum": ["never", "daily", "weekly", "every 2 weeks", "monthly", "yearly"] },
           "weekdays": { "type": "array", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, "description": "For weekly or every 2 weeks, when it is on more days than the one it starts on" },
-          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Empty text for no last day" }
+          "until": { "type": "string", "description": "The last day it repeats, like 2027-06-30. Empty text for no last day" },
+          "only_this_day": { "type": "boolean", "description": "true to change only the day with this id of an event that repeats" }
         },
         "required": ["id"]
       } } }, "required": ["plans"] }
     },
     {
-      "id": "remove", "title": "Remove plans", "kind": "remove",
-      "description": "Removes plans that have can_change true, by the id from calendar_plans. For a plan that repeats, the id is one of its days and only that day goes, unless all is true. Comes back with removed, and problems.",
+      "id": "remove", "title": "Remove events", "kind": "remove",
+      "description": "Removes events that have can_change true, by the id from calendar_plans. One in Google is removed there too. For an event that repeats, the id is one of its days and only that day goes, unless all is true. Comes back with removed, and problems.",
       "input": { "properties": {
         "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 60 },
-        "all": { "type": "boolean", "description": "true to remove every day of a plan that repeats, also the past ones" }
+        "all": { "type": "boolean", "description": "true to remove every day of an event that repeats, also the past ones" }
       }, "required": ["ids"] }
     }
   ],
