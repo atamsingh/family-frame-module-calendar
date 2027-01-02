@@ -206,13 +206,14 @@ test("whole days, other time zones, days of a series, and what isn't an event", 
 test("asks only for what's new, and everything again when Google has forgotten or a day has passed", async (t) => {
   const m = await open(t), id = google.put(SAM, event("Dentist", 1, "10:00", "11:00"));
   await m.later();
-  const reads = () => google.asked.filter((q) => q.method === "GET" && q.path.endsWith("/events")).map((q) => (q.query.syncToken ? "new" : "all"));
-  assert.deepEqual(reads(), ["all", "new"]);
+  const reads = () => google.asked.filter((q) => q.method === "GET" && q.path.endsWith("/events")).map((q) => (!q.query.syncToken ? "all" : q.query.fields.length < 80 ? "new?" : "new"));
+  assert.deepEqual(reads(), ["all", "new?", "new"]);
   await wait(200);
   const before = m.refreshed();
   await m.later();
   await wait(200);
   assert.equal(m.refreshed(), before, "nothing new is nothing to tell");
+  assert.deepEqual(reads(), ["all", "new?", "new", "new?"], "and only a short question");
   google.put(SAM, { id, summary: "Dentist, later", start: at(1, "12:00"), end: at(1, "13:00") });
   await m.later();
   assert.deepEqual((await m.plans()).map((p) => [p.title, p.start]), [["Dentist, later", `${today(1)}T12:00`]]);
@@ -223,7 +224,7 @@ test("asks only for what's new, and everything again when Google has forgotten o
   google.put(SAM, event("After", 1, "10:00", "11:00"));
   await m.later();
   google.forgotten = 0;
-  assert.deepEqual(reads().slice(-2), ["new", "all"]);
+  assert.deepEqual(reads().slice(-2), ["new?", "all"]);
   assert.equal((await m.plans()).length, 1);
   await m.later(DAY);
   assert.equal(reads().at(-1), "all");
@@ -344,8 +345,10 @@ test("private events and hidden titles never leave, not in a list, a form, an er
   // Only "Busy": the titles aren't even asked for.
   m.answers.length = 0;
   google.put(SAM, { id: open1, visibility: "default", summary: "Secret open one" });
+  assert.deepEqual((await m.call("ideas")).ideas, ["Dentist"], "without the private one, and until its titles are hidden");
   await m.call("calendar", { id: m.cal, name: "Sam's calendar", group: "person:a", titles: false });
   await everywhere((await m.plans())[1].id);
+  assert.deepEqual((await m.call("ideas")).ideas, []);
   await m.later();
   const all = await m.plans();
   assert.deepEqual(all.map((p) => p.title), [undefined, undefined]);

@@ -213,7 +213,7 @@ test("adds a calendar, shows it, and never says its link", async (t) => {
   const { id, found } = await m.call("calendar", { name: "Work", link: "webcal://cal.example/secret-part.ics", group: "person:a" });
   assert.equal(found, 1);
   const { plans, groups, calendars } = await m.call(week());
-  assert.deepEqual(plans.map(({ id: _, cal, ...p }) => p), [{ title: "Dentist", start: `${today()}T15:00`, end: `${today()}T16:00`, more: true }]);
+  assert.deepEqual(plans.map(({ id: _, cal, ...p }) => p), [{ title: "Dentist", start: `${today()}T15:00`, end: `${today()}T16:00`, more: true, place: "Somewhere" }]);
   assert.deepEqual([groups, calendars], [[{ id: "person:a", name: "Sam", color: "#b4552d", person: "a" }], [{ id, name: "Work", group: "person:a", counts: true }]]);
   assert.deepEqual(await m.call(`plan?cal=${id}&id=${plans[0].id}`), { status: 200, place: "Somewhere", notes: "Bring the form", repeats: false });
   await m.call("setup");
@@ -467,7 +467,7 @@ test("a frame without any calendar works with plans of its own, also after a res
   t.after(again.stop);
   const said = await again.call(week());
   assert.deepEqual([said.any, said.groups.map((g) => g.name), said.calendars.map((c) => [c.name, c.change])], [true, ["Sam", "Everyone"], [["Kept on this frame", true]]]);
-  assert.deepEqual(said.plans.find((p) => p.title === "Dentist"), { id: made.id, cal: "kept", title: "Dentist", start: `${today()}T15:00`, end: `${today()}T16:00`, group: "person:a", more: true });
+  assert.deepEqual(said.plans.find((p) => p.title === "Dentist"), { id: made.id, cal: "kept", title: "Dentist", start: `${today()}T15:00`, end: `${today()}T16:00`, group: "person:a", more: true, place: "Elm Street" });
   assert.deepEqual(said.plans.find((p) => p.title === "Visit"), { id: said.plans.find((p) => p.title === "Visit").id, cal: "kept", title: "Visit", start: today(), end: today(2), allDay: true, group: "everyone" });
   assert.equal(said.plans.filter((p) => p.title === "Swimming").length, 7);
   assert.deepEqual((await again.call(`${week()}&busy=1`)).plans.filter((p) => p.start.startsWith(today())).map((p) => p.title), ["Dentist", "Swimming"]);
@@ -596,4 +596,40 @@ test("module.json lists the actions there are", async (t) => {
 test("the library's licence is with it", () => {
   const all = readFileSync(new URL("./server.js", import.meta.url), "utf8");
   for (const name of ["Jakub Roztocil", "Gustavo Niemeyer", "Redistribution and use in source and binary forms"]) assert.ok(all.includes(name), name);
+});
+
+test("only what's next says where it is, and never for a hidden title", async (t) => {
+  serve("cal.example/busy.ics", onDay(row("Secret", 0, "15:00", "16:00", "LOCATION:Secret place"), 0));
+  const m = await open();
+  t.after(m.stop);
+  await m.call("calendar", { name: "Work", link: "https://cal.example/busy.ics", group: "person:a", titles: false });
+  await m.call("add-plan", { title: "Before", group: "person:a", start: `${today(-1)}T09:00`, place: "Elm Street" });
+  for (let i = 0; i < 14; i++) await m.call("add-plan", { title: `Event ${i}`, group: "person:a", start: `${today(1)}T${String(i + 5).padStart(2, "0")}:00`, place: i ? "Elm Street" : "A very long place. ".repeat(6) });
+  await m.call("add-plan", { title: "Far away", group: "person:a", start: `${today(20)}T09:00`, place: "Elm Street" });
+  const { plans } = await m.call(`plans?from=${today(-3)}&to=${today(30)}`), placed = plans.filter((p) => p.place);
+  assert.deepEqual(placed.map((p) => p.title), Array.from({ length: 12 }, (_, i) => `Event ${i}`));
+  assert.ok(placed[0].place.length <= 60);
+  assert.ok(!plans.some((p) => !p.title && (p.place || p.more)));
+  assert.doesNotMatch(m.answers.join(), /Secret/);
+});
+
+test("says for which days links are read, and nothing about it without any", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  await m.call("add-plan", { title: "Cake", group: "person:a", start: today() });
+  assert.equal((await m.call(week())).reach, undefined);
+  serve("cal.example/reach.ics", row("Dentist", 0, "15:00", "16:00"));
+  await m.call("calendar", { name: "Work", link: "https://cal.example/reach.ics", group: "person:a" });
+  assert.deepEqual((await m.call(week())).reach, [today(-62), today(400)]);
+});
+
+test("titles to choose from: what was used most, from calendars with titles only", async (t) => {
+  const m = await open();
+  t.after(m.stop);
+  serve("cal.example/a.ics", onDay(row("From a link", 0, "15:00", "16:00", "RRULE:FREQ=DAILY;COUNT=9"), 0));
+  serve("cal.example/b.ics", onDay(row("Secret", 0, "15:00", "16:00"), 0));
+  for (const [file, titles] of [["a", true], ["b", false]]) await m.call("calendar", { name: file, link: `https://cal.example/${file}.ics`, group: "person:a", titles });
+  await m.call("calendar", { kind: "hours", name: "Work", group: "person:a", days: [1], from: "09:00", to: "17:00" });
+  for (const [title, day, more] of [["Dentist", -3], ["Haircut", -9], ["swimming", -2], ["Swimming", -1], ["Pizza night", -20, { repeat: "weekly" }], ["A title that's so long that nobody would want it on a button", 0]]) await m.call("add-plan", { title, group: "person:a", start: `${today(day)}T10:00`, ...more });
+  assert.deepEqual((await m.call("ideas")).ideas, ["Pizza night", "Swimming", "Dentist", "Haircut", "From a link"]);
 });

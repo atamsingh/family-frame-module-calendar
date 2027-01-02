@@ -26,8 +26,10 @@ const WATCHED = 10 * MINUTE; // how long a screen counts as on after it was last
 const STALE = 20 * MINUTE; // older than this when a view asks: the computer slept, so catch up
 const PATIENCE = 8_000; // how long a view waits for calendars that haven't been read since the start
 const BACK = 62, AHEAD = 400; // the days we keep, about 2 months back and 13 ahead
+const NEXT = { events: 12, days: 15, place: 60 }; // the first ones from today on say where they are, for "what's next"
 const LONGEST_RANGE = 70; // days a view may ask for at once
 const MOST = { calendars: 40, groups: 20, bytes: 10_000_000, redirects: 5, plans: 6000, each: 1000, steps: 60_000 };
+const IDEAS = { most: 24, long: 40 }; // titles to choose from when adding an event
 const LOOK = { days: 370, plans: 200 }; // for an assistant, at once
 const TIME = { download: 30_000, read: 15_000, rules: 8_000, google: 12_000, all: 45_000 };
 
@@ -617,6 +619,7 @@ const inCalendar = (address, ...more) => ["calendars", address, "events", ...mor
 
 /** What we ask for. Of a calendar that only shows "Busy", the titles aren't even asked. */
 const fieldsOf = (titles) => `id,etag,status,start,end,recurringEventId,originalStartTime,transparency,visibility,eventType,locked,guestsCanModify,organizer(self)${titles ? ",summary,location,description" : ""}`;
+const BRIEFLY = "accessRole,nextPageToken,nextSyncToken,items(id)"; // enough to see that nothing is new
 const isPrivate = (e) => e.visibility === "private" || e.visibility === "confidential";
 /** Why an event can't be changed from here, or null. */
 function fixedIn(e, hidden) {
@@ -929,6 +932,11 @@ export default async function start(rails) {
     const still = !anew && before?.events && before.sync && before.day === day && before.timezone === timezone && before.titles === c.titles;
     let got;
     try {
+      // Mostly nothing is new, so that's asked first, in a question that's as short as it can be. What is new is asked in full.
+      if (still) {
+        const news = await askThere("GET", inCalendar(c.address), { query: { singleEvents: true, maxResults: 2500, fields: BRIEFLY, syncToken: before.sync } });
+        if (!news.items?.length && !news.nextPageToken && (news.accessRole ?? null) === before.role) return { sync: news.nextSyncToken ?? null, role: before.role, print: before.print };
+      }
       got = await pages(inCalendar(c.address), { singleEvents: true, maxResults: 2500, fields, ...(still ? { syncToken: before.sync } : range) });
     } catch (error) {
       if (still && error.code === "g-gone") return readGoogle(id, c, before, true);
@@ -1075,12 +1083,13 @@ export default async function start(rails) {
     const today = dayOf(wallAt(timezone, Date.now()));
     const known = await allGroups(), ids = new Set(known.map((g) => g.id));
     const first = from * DAY, last = to * DAY, a = momentOf(first, offset), b = momentOf(last, offset);
-    const list = [], out = [];
+    const list = [], out = [], where = new Map();
     const about = (p) => (full ? { ...(p.place ? { place: p.place } : {}), ...(p.notes ? { notes: p.notes } : {}) } : p.place || p.notes || p.repeats ? { more: true } : {});
     const add = (cal, p, start, end) => {
       if (start >= last || (end <= first && !(end === start && start >= first))) return;
       if (onlyBusy && (p.allDay || p.free || end === start)) return;
       out.push({ id: p.id, cal, ...(p.title ? { title: p.title } : {}), start: p.allDay ? dayText(start / DAY) : wallText(start), end: p.allDay ? dayText(end / DAY) : wallText(end), ...(p.allDay ? { allDay: true } : {}), ...(p.free ? { free: true } : {}), ...(p.group ? { group: p.group } : {}), ...(p.repeats ? { repeats: p.repeats } : {}), ...(p.fixed ? { fixed: true } : {}), ...about(p) });
+      if (p.place && p.title && !full) where.set(out.at(-1), p.place);
     };
     let loading = false;
     for (const [id, c] of inOrder()) {
@@ -1121,12 +1130,50 @@ export default async function start(rails) {
       for (const p of shared) add(SHARED, p, p.from, p.to);
     }
     out.sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : x.end > y.end ? -1 : x.end < y.end ? 1 : x.id < y.id ? -1 : 1));
+    if (!full) {
+      // Counted from the start of today and not from now, so that the answer stays the same all day.
+      const day = dayText(today), until = dayText(today + NEXT.days);
+      let left = NEXT.events;
+      for (const p of out) {
+        const place = where.get(p);
+        where.delete(p);
+        if (place && p.title && p.start >= day && p.start < until && left-- > 0) p.place = place.length > NEXT.place ? `${place.slice(0, NEXT.place - 1).trimEnd()}…` : place;
+      }
+    }
     const used = new Set(list.flatMap((c) => c.groups ?? [c.group]));
     // Whose plans are all over isn't in the way, but a tile that was set to show them still knows who they are.
     for (const id of past) if (used.has(id)) past.delete(id);
     if (list.length && !used.size) used.add(EVERYONE.id);
     const shown = known.filter((g) => used.has(g.id) || past.has(g.id)).map((g) => (used.has(g.id) ? g : { ...g, past: true }));
-    return { today: dayText(today), timezone, groups: shown, calendars: list, plans: out, any: calendars.size > 0 || shared.length > 0 || kept.size > 0, loading };
+    // What's in Google or behind a link is only here for these days. Views say so for other ones, instead of showing them empty.
+    const reach = inOrder().some(([, c]) => c.kind !== "hours") ? { reach: [dayText(today - BACK), dayText(today + AHEAD)] } : {};
+    return { today: dayText(today), timezone, ...reach, groups: shown, calendars: list, plans: out, any: calendars.size > 0 || shared.length > 0 || kept.size > 0, loading };
+  }
+
+  /**
+   * Titles this family used before, for adding an event with one touch: those used most first. Those of events people add here or
+   * in a Google calendar we may add to come before what's only read from a link. Hidden and private ones have no title here, so they're never among them.
+   */
+  function ideas() {
+    const seen = new Map(), now = Date.now();
+    /** A series counts for a few times, however many days it has. */
+    const note = (title, rank, when, series) => {
+      if (!title || title === "No title" || title.length > IDEAS.long) return;
+      const key = title.toLowerCase(), before = seen.get(key) ?? { title, rank, when: -Infinity, times: 0, series: new Set() };
+      if (!series || !before.series.has(series)) before.times += series ? 3 : 1;
+      if (series) before.series.add(series);
+      seen.set(key, Object.assign(before, { rank: Math.min(before.rank, rank), ...(when > before.when ? { when, title } : {}) }));
+    };
+    for (const [id, p] of kept) note(p.title, 0, Math.min(toDay(p.start.slice(0, 10)) * DAY, now), p.repeat && id);
+    for (const [id, c] of inOrder()) {
+      if (c.kind === "hours" || !c.titles) continue;
+      const rank = writable.get(id)?.open() ? 0 : 1;
+      for (const p of read.get(id)?.plans ?? []) {
+        const start = p.allDay ? toDay(p.start) * DAY : p.start;
+        note(p.title, rank, Math.min(start, now), p.parent ?? (p.rid ? p.title : null));
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.rank - b.rank || b.times - a.times || b.when - a.when || (a.title < b.title ? -1 : 1)).slice(0, IDEAS.most).map((x) => x.title);
   }
 
   /** Smaller on the way out: the frame's host counts what it sends. */
@@ -1915,6 +1962,7 @@ export default async function start(rails) {
         if (path === "plans") return answerPlans(request, searchParams);
         if (path === "plan") return details(searchParams);
         if (path === "for") { await catchUp(); return Response.json((await allGroups()).map((g) => { const saves = savesFor(g.id); return saves.length ? { ...g, saves } : g; })); }
+        if (path === "ideas") return Response.json({ ideas: ideas() });
         // A screen that's still on. Then what's new in Google is asked often, and otherwise hardly ever.
         if (path === "here") { void catchUp(); return Response.json({ ok: true }); }
         if (path === "google-found") return foundInGoogle();
