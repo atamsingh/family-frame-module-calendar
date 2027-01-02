@@ -342,7 +342,7 @@ class Element extends EventTarget {
     this.style = { setProperty() {} };
     this.classList = { add() {}, remove() {} };
   }
-  setAttribute(name, value) { if (name in this) this[name] = value; else this.attributes[name] = String(value); }
+  setAttribute(name, value) { if (name.startsWith("data-")) this.dataset[name.slice(5)] = String(value); else if (name in this) this[name] = value; else this.attributes[name] = String(value); }
   append(...more) { for (const e of more) { if (e instanceof Element) e.parent = this; this.children.push(e); } }
   replaceChildren(...more) { for (const e of this.children) if (e instanceof Element) e.parent = null; this.children = []; this.append(...more.filter((e) => e !== "")); }
   get childElementCount() { return this.children.filter((e) => e instanceof Element).length; }
@@ -680,6 +680,135 @@ test("how often a plan repeats, in words", () => {
 
 const keptCalendar = { id: "kept", name: "Kept on this frame", groups: ["person:1", "everyone"], counts: true, change: true };
 const cake = { id: "p1", cal: "kept", title: "Cake", start: "2027-01-12T17:00", end: "2027-01-12T18:00", group: "person:1" };
+// ---- The page on a phone ------------------------------------------------------------------------------------------------------
+
+const onPhone = (t) => { const was = tile; tile = [10, 20]; t.after(() => { tile = was; }); };
+const phonePlans = [
+  ["a", "Stand-up", "2027-01-12T09:00", "2027-01-12T09:15"], ["b", "Dentist", "2027-01-12T11:00", "2027-01-12T12:00"], ["c", "Piano", "2027-01-15T16:00", "2027-01-15T16:30"],
+  ["d", "Grandma visits", "2027-01-30", "2027-02-02"], ["e", "Birthday party", "2027-02-20T14:00", "2027-02-20T17:00"],
+].map(([id, title, start, end]) => ({ id, cal: "c1", title, start, end, ...(start.includes("T") ? {} : { allDay: true }) }));
+const phoneDays = (el) => el.querySelectorAll(".day2").map((d) => [d.querySelector("h2").textContent, ...d.querySelectorAll(".plan").map((p) => p.querySelector("b").textContent)].join(", "));
+
+test("a phone: one row at the top, a small month, and the events from today on", async (t) => {
+  onPhone(t);
+  const { el, button } = await pageOf(t, { plans: phonePlans });
+  assert.equal(el.querySelector(".room").className, "room pocket");
+  assert.equal(el.querySelector(".name1").textContent, "Jan2027");
+  assert.deepEqual([".next", ".months", ".strip"].map((c) => el.querySelector(c)), [null, null, null], "no cards and no row of months");
+  assert.equal(el.querySelectorAll(".week").length, 6, "only the weeks the month has");
+  assert.deepEqual(phoneDays(el).slice(0, 5), ["TodayJanuary 12, Stand-up, Dentist", "FridayJanuary 15, Piano", "SaturdayJanuary 30, Grandma visits", "SundayJanuary 31, Grandma visits", "MondayFebruary 1, Grandma visits"]);
+  assert.ok(button("Show in calendar"), "a day by the hour is still one tap away");
+});
+
+test("a phone: a day without events says so, and a tap on a day starts the list there", async (t) => {
+  onPhone(t);
+  const { el, press } = await pageOf(t, { plans: phonePlans });
+  press("Wednesday, January 20, no events");
+  await soon();
+  assert.deepEqual(phoneDays(el).slice(0, 2), ["WednesdayJanuary 20", "SaturdayJanuary 30, Grandma visits"]);
+  assert.match(el.querySelector(".day2").textContent, /No events/);
+  assert.match(el.querySelector(".chosen").querySelector("button").attributes["aria-label"], /January 20/);
+});
+
+test("a phone: reading on folds the month to a week, which goes along, and the top opens it again", async (t) => {
+  onPhone(t);
+  const { el, press } = await pageOf(t, { plans: phonePlans }); // and it has read further by itself, because little is on
+  await soon();
+  await soon();
+  const list = el.querySelector(".run"), folded = () => el.querySelector(".win").className === "win one", to = (y) => { list.scrollTop = y; list.dispatchEvent(new Event("scroll")); };
+  list.scrollHeight = 5000;
+  list.querySelectorAll(".day2").forEach((d, i) => { d.getBoundingClientRect = () => ({ top: i * 300 - list.scrollTop }); });
+  to(10);
+  assert.equal(folded(), false, "not at the first touch");
+  to(60);
+  assert.equal(folded(), true);
+  to(1300);
+  assert.equal(el.querySelector(".name1").textContent, "Feb2027", "the month goes along with what's read");
+  assert.match(el.querySelector(".chosen").querySelector("button").attributes["aria-label"], /February 1,/);
+  to(40);
+  assert.equal(folded(), true, "going up a bit isn't the top yet");
+  to(0);
+  assert.equal(folded(), false);
+  assert.equal(el.querySelector(".name1").textContent, "Jan2027");
+  to(60);
+  press("January 2027, choose a month");
+  assert.deepEqual([folded(), el.querySelector(".dropped").hidden], [false, true], "the name opens the month first");
+});
+
+test("a phone: with little to scroll the month stays open", async (t) => {
+  onPhone(t);
+  const { el } = await pageOf(t, { plans: [] }), list = el.querySelector(".run");
+  list.scrollHeight = 1830;
+  list.scrollTop = 30;
+  list.dispatchEvent(new Event("scroll"));
+  assert.equal(el.querySelector(".win").className, "win");
+});
+
+test("a phone: another month is two taps away, and a year too", async (t) => {
+  onPhone(t);
+  const { el, press } = await pageOf(t, { plans: phonePlans });
+  press("January 2027, choose a month");
+  assert.equal(el.querySelector(".twelve").querySelectorAll("button").length, 12);
+  press("A year ahead");
+  press("March 2028");
+  await soon();
+  assert.deepEqual([el.querySelector(".name1").textContent, el.querySelector(".dropped").hidden], ["Mar2028", true]);
+  assert.match(phoneDays(el)[0], /^WednesdayMarch 1, 2028/);
+  assert.equal(el.querySelectorAll(".week").length, 5, "only the weeks the month has");
+  press("March 2028, choose a month");
+  press("Today");
+  await soon();
+  assert.match(phoneDays(el)[0], /^TodayJanuary 12/);
+});
+
+test("a phone: what isn't needed often is behind one button", async (t) => {
+  onPhone(t);
+  const { el, press, did } = await pageOf(t, { plans: phonePlans }, { maySetUp: true }), box = el.querySelector(".dropped");
+  assert.equal(box.hidden, true);
+  press("More");
+  assert.equal(box.hidden, false);
+  assert.match(box.textContent, /AllSamEveryoneDay by the hourRead the calendars againSet up calendars/);
+  box.querySelectorAll("button").at(-1).dispatchEvent(new Event("click"));
+  assert.deepEqual(did, ["setup"]);
+  press("More");
+  el.querySelector(".shade").dispatchEvent(new Event("click"));
+  assert.equal(box.hidden, true, "a tap next to it only closes it");
+});
+
+test("a phone: the week is the same list with one week, and the month comes back whole", async (t) => {
+  onPhone(t);
+  const { el, press } = await pageOf(t, { plans: phonePlans }), one = () => el.querySelector(".win").className;
+  press("Week");
+  await soon();
+  assert.equal(one(), "win one");
+  assert.match(phoneDays(el)[0], /^TodayJanuary 12, Stand-up, Dentist/);
+  press("Month");
+  await soon();
+  assert.equal(one(), "win");
+});
+
+test("a phone: an event opens under itself, and only on the day that was tapped", async (t) => {
+  onPhone(t);
+  const { el } = await pageOf(t, { plans: phonePlans }), rows = () => el.querySelector(".run").querySelectorAll("button").filter((b) => /^Grandma/.test(b.attributes["aria-label"]));
+  rows()[1].dispatchEvent(new Event("click"));
+  await soon();
+  assert.deepEqual(rows().map((b) => b.attributes["aria-expanded"]), ["false", "true", "false"]);
+  rows()[1].dispatchEvent(new Event("click"));
+  await soon();
+  assert.deepEqual(rows().map((b) => b.attributes["aria-expanded"]), ["false", "false", "false"]);
+});
+
+test("a phone that lies down, and every larger screen, keep the page they had", async (t) => {
+  const was = tile;
+  t.after(() => { tile = was; });
+  for (tile of [[12, 6], [20, 12], [13, 21]]) {
+    const { el, away } = await pageOf(t, { plans: phonePlans });
+    assert.equal(el.querySelector(".room").className, "room", String(tile));
+    assert.ok(el.querySelector(".months") && !el.querySelector(".run"), String(tile));
+    away();
+  }
+});
+
 /** The full page with these plans. `answers` is what the server half says to a change, by path. */
 async function showPage(t, plans, { answers = {}, one = {}, anew = false, ideas = [] } = {}) {
   const sent = [], known = { plans };
@@ -752,7 +881,8 @@ test("further away: any day from a month, and any time from its hours and minute
   press("Next month");
   press("Wednesday, February 24");
   el.querySelector(".big1").dispatchEvent(new Event("click"));
-  press("9 am");
+  // Not the field itself, which can say the same at this time of the day.
+  el.all.find((e) => e.tagName === "button" && e.attributes.class !== "big1" && e.textContent === "9 am").dispatchEvent(new Event("click"));
   press("20 minutes");
   press("Save");
   await soon();

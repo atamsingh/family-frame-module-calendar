@@ -155,9 +155,9 @@ Drag a tile's corner to any size from the smallest to the largest. It shows more
 
 | View | From, to | What it shows |
 |---|---|---|
-| Compact | 4x2 to 24x12 | A small tile has the next event, large. A wider one has today on a line for everyone: what's past is paler, and there's a mark at now. Then tomorrow too, when there's room. With one person, each day has its own line. Tap an event to see what it is, or an empty spot to see how long someone is free |
-| Standard | 3x3 to 24x20 | A month, a week, a few days with hours, or a list. A month has names in everyone's colour when they fit, or a mark for everyone who has something, with what's next beside it. A week is seven days from today, next to each other or as a list. Tap an event for its details, or a day for its page |
-| Page | Full page | A month or a week, with what's next. Tap a day for its events |
+| Compact | 4x2 to 24x12 | A small tile has the next event, and the ones after it. A wider one has today on a line for everyone: what's past is paler, and there's a mark at now. Then the days after it, when there's room. With one person, each day has its own line. Tap an event to see what it is, or an empty spot to see how long someone is free |
+| Standard | 3x3 to 24x20 | A month, a week, a few days with hours, or a list. A month has names in everyone's colour when they fit, or a mark for everyone who has something, with what's next beside or below it. A week is seven days from today. From about 12x8 it also has one day by the hour, with a column for everyone: tap a day to see that one, and after a minute it's today again. Tap an event for its details, or a day for its page |
+| Page | Full page | A month or a week, with what's next. Tap a day for its events. On a phone, a small month with the events below it |
 
 Compact leaves out whole days, events marked as free, and calendars that don't count. That's only for its lines: the next event can be any.
 
@@ -171,6 +171,9 @@ Compact leaves out whole days, events marked as free, and calendars that don't c
 
 ![On a phone, by day and at night](docs/phone.png)
 
+- **On a phone**, the list starts at the day you tap and goes on with the days after it. Scroll it, and the month folds to one week.
+  At the top of the list, or with a tap on the month's name, it opens again. Another tap there chooses a month. What's used less is behind
+  the three dots.
 - **The row of months** goes from this one to twelve months ahead. The arrow on the left goes back a year, and **Today** comes back. Or
   swipe the month.
 - **Google and links are read from 2 months back to 13 months ahead.** Outside of that, the page says that they aren't loaded. Events that
@@ -257,7 +260,7 @@ for this frame and one for each Google calendar the frame may change. Another ki
 `rails.secrets`. Views show a pencil and a bin for every calendar that says `change: true`, except for events with `fixed: true`. The mark for
 where it's kept is in `homeOf` and `HOMES` in `views.js`.
 
-**What goes where in a tile** is worked out by functions that only think, like `fitMonth`, `fitWeek`, `fitCards` and `placeNames`, and the
+**What goes where in a tile** is worked out by functions that only think, like `fitMonth`, `fitWeek`, `fitAgenda` and `placeNames`, and the
 tests check them in every size.
 
 **When Google changes its pages:** each step and each drawing in the guides is a small function near the end of `views.js`, under "The two

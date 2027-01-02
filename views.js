@@ -31,7 +31,7 @@ const ICONS = {
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", on: "M5 12.5l4.5 4.5L19 7.5", close: "M6 6l12 12M18 6L6 18", less: "M5 12h14", pin: "M12 21s6.800-6.300 6.800-11.300A6.800 6.800 0 0 0 5.200 9.700C5.200 14.700 12 21 12 21zM14.300 9.700a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0", note: "M5 6h14M5 12h14M5 18h8", again: "M4 11a7.500 7.500 0 0 1 13-4.500L19.500 9M19.500 4.500V9H15M20 13a7.500 7.500 0 0 1-13 4.500L4.500 15M4.500 19.500V15H9",
   pencil: "M4.500 19.500l.9-4.100L16.200 4.600a1.600 1.600 0 0 1 2.300 0l.9.9a1.600 1.600 0 0 1 0 2.300L8.600 18.600zM14 6.800l3.200 3.200", bin: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.9 12.500h9.200L17.500 7M10.300 10.500v5.500M13.700 10.500v5.500", side: "M4 5h16v14H4zM9.300 5v14M14.700 5v14",
   google: "M21.200 12a9.200 9.200 0 1 1-18.400 0 9.200 9.200 0 0 1 18.400 0M15.300 9.100a4.400 4.400 0 1 0 1.100 3.200H12.600", frame: "M3.500 4.500h17v15h-17zM7.800 8.800h8.400v6.400H7.800z", link: "M10 14a4 4 0 0 0 5.700.2l3.100-3.100a4 4 0 0 0-5.700-5.700l-1.400 1.400M14 10a4 4 0 0 0-5.700-.2l-3.100 3.100a4 4 0 0 0 5.700 5.700l1.400-1.400", hours: "M12 7.500V12l3 2M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0", add: "M12 5v14M5 12h14", down: "M6 9.5l6 6 6-6",
-  out: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5", file: "M12 15.5V4.5M7.5 9L12 4.5 16.5 9M5 15v4.5h14V15",
+  more: "M6 12h.01M12 12h.01M18 12h.01", out: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5", file: "M12 15.5V4.5M7.5 9L12 4.5 16.5 9M5 15v4.5h14V15",
   setup: "M4 7h9M19 7h1M4 17h1M11 17h9M18.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M10.5 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
   refresh: "M20 11.5a8 8 0 1 0-2 6M20 5v6.5h-6.5", late: "M12 7.5V12l3 2M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0",
 };
@@ -405,7 +405,6 @@ const BASE = `
   .soon-top { display: flex; align-items: center; justify-content: space-between; gap: .6em; font-size: .88em; min-height: 1.5em; } .soon-top > b { flex: none; color: var(--accent); font-weight: 700; } .soon-who { min-width: 0; display: flex; align-items: center; gap: .4em; } .soon-who > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .soon-title { font: 700 1.18em/1.2 var(--font-display); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow-wrap: anywhere; } .soon-meta { color: var(--dim); font-size: .88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .soon.brief { padding-block: .45em; }
-  .cards { min-height: 0; height: 100%; display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: .5em; align-content: start; }
 
   .large { width: 100%; height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .15em; line-height: 1.25; border-radius: .4em; }
   .large-top { display: flex; align-items: center; justify-content: space-between; gap: .6em; } .large-top b { font-weight: 700; color: var(--accent); font-size: 1.1em; white-space: nowrap; } .large-top .faces { font-size: 1.1em; }
@@ -1103,9 +1102,9 @@ const STANDARD = `
   .layered { position: relative; overflow: hidden; } .layered .rule { position: absolute; right: 0; border-top: 1px solid var(--line); opacity: .7; } .layered .label { position: absolute; left: 0; text-align: right; line-height: 1; transform: translateY(-50%); color: var(--dim); white-space: nowrap; } .layered .label span { font-size: .78em; }
   .col1 { position: absolute; top: 0; bottom: 0; box-shadow: inset 1px 0 0 var(--line); } .layered > .label:first-of-type { translate: 0 .05em; }
   .band1 { position: absolute; inset-inline: 0; overflow: hidden; display: flex; align-items: flex-start; background: color-mix(in srgb, var(--one) 11%, transparent); border-left: .16em solid var(--one); line-height: 1.2; white-space: nowrap; } .band1 span { display: block; padding-left: .35em; font-size: .78em; overflow: hidden; text-overflow: ellipsis; }
-  .card1 { position: absolute; overflow: hidden; border-radius: .42em; background: var(--c); color: var(--ink); padding: .12em .4em 0; font-size: 1em; line-height: 1.18; display: flex; flex-direction: column; } .card1.on { box-shadow: 0 0 0 .1em var(--card); } .card1.thin { justify-content: center; padding-block: 0; }
+  .card1 { position: absolute; overflow: hidden; border-radius: .42em; background: var(--c); color: var(--ink); padding: .12em .4em 0; font-size: 1em; line-height: 1.18; display: flex; flex-direction: column; } /* On top of another, with a see-through theme too. */ .card1.on { background: var(--c), linear-gradient(var(--card), var(--card)), var(--bg); box-shadow: 0 0 0 .1em var(--card); } .card1.thin { justify-content: center; padding-block: 0; }
   .card1 > b { flex: none; font-size: .84em; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); } .card1 > small { flex: none; font-size: .756em; line-height: 1.2; white-space: nowrap; }
-  .card1.free { background: color-mix(in srgb, var(--one) 16%, var(--card)); box-shadow: inset 0 0 0 .1em var(--one); } .layered .nowline.first::before { left: -.2em; } .nowline.under { z-index: 0; } .card1 { z-index: 1; } .card1 > b.one { display: block; white-space: nowrap; text-overflow: ellipsis; } .told1 > b { margin-right: 1.3em; } .card1 > .faces { position: absolute; right: .35em; top: .16em; font-size: .68em; } .nowline.over { opacity: .3; }
+  .card1.free { background: color-mix(in srgb, var(--one) 16%, var(--card)); box-shadow: inset 0 0 0 .1em var(--one); } .card1.free.on { --c: linear-gradient(color-mix(in srgb, var(--one) 16%, var(--card)), color-mix(in srgb, var(--one) 16%, var(--card))) !important; background: var(--c), linear-gradient(var(--card), var(--card)), var(--bg); } .layered .nowline.first::before { left: -.2em; } .nowline.under { z-index: 0; } .card1 { z-index: 1; } .card1 > b.one { display: block; white-space: nowrap; text-overflow: ellipsis; } .told1 > b { margin-right: 1.3em; } .card1 > .faces { position: absolute; right: .35em; top: .16em; font-size: .68em; } .nowline.over { opacity: .3; }
 
   .later .later { font-size: 1em; }
   .both { height: 100%; display: grid; gap: .9em; } .both > * { min-width: 0; min-height: 0; } .both .row7 { padding-inline: .4em; } .both .row7 .head7 { text-align: center; }
@@ -1230,19 +1229,19 @@ const onlyDay = (p) => dayOf(p.from);
 const weekNames = (start, wide) => h("div", { class: "names", "aria-hidden": "true" }, Array.from({ length: 7 }, (_, i) => h("span", null, dated(start + i, { weekday: wide > 3.4 ? "short" : "narrow" }))));
 
 const COL = { head: 3.5, low: 2.05, time: 1.02, line: 1.12, pad: 0.62, gap: 0.28, bar: 1.78, more: 1.3 };
-/** Seven days next to each other. Each is one large button. `wide` is a column's width and `tall` their height, in their own letters. */
+/** Seven days next to each other. Each is one large button. In a tile, which says with `least` how small a name may get, a time goes before a name is cut. `wide` is a column's width and `tall` their height, in their own letters. */
 function weekColumns({ plans, start, today, now, wide, tall, words, font, tap, chosen, known = () => true, low = false, least }) {
   const top = low ? COL.low : COL.head, named = plans.filter((p) => !p.hours), long = named.filter((p) => p.allDay || isLong(p)), room = tall - top - (low ? 0.2 : 0.5), own = (d) => named.filter((p) => !p.allDay && !isLong(p) && onlyDay(p) === start + d).sort((a, b) => a.from - b.from || a.to - b.to);
   const bars = barsOf(long, start, room, COL.bar, (d) => own(d).length > 0);
   return h("div", { class: `seven${low ? " low" : ""}` }, Array.from({ length: 7 }, (_, d) => {
-    const day = start + d, mine = own(d), space = wide - 1.2, heights = (p) => (foldsIn(titleOf(p), space, font, least) > 1 ? [COL.time + 2 * COL.line, 2 * COL.line, COL.line] : [COL.time + COL.line, COL.line]).map((n) => n + COL.pad + COL.gap);
-    const { looks, left } = stackIn(mine.map(heights), room - bars.used(d) * COL.bar, COL.more, bars.hidden(d), (i) => heights(mine[i]).length - 2), here = mine.length + long.filter((p) => onDay(p, day)).length;
+    const day = start + d, mine = own(d), space = wide - 1.2, heights = (p) => (foldsIn(titleOf(p), space, font, least) > 1 ? [COL.time + 2 * COL.line, least ? 2 * COL.line : COL.time + COL.line, COL.line] : [COL.time + COL.line, COL.line]).map((n) => n + COL.pad + COL.gap);
+    const { looks, left } = stackIn(mine.map(heights), room - bars.used(d) * COL.bar, COL.more, bars.hidden(d), least && ((i) => heights(mine[i]).length - 2)), here = mine.length + long.filter((p) => onDay(p, day)).length;
     return h("div", { class: ["col7", day === today && "today", day === chosen && "chosen", !known(day) && "unknown"].filter(Boolean).join(" ") },
       h("button", { class: "day", key: `d${day}`, "aria-label": `${longDay(day, today)}, ${here ? `${here} event${here > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`, "aria-pressed": chosen === undefined ? null : String(day === chosen), onclick: () => tap(day) }),
       h("div", { class: "head7" }, h("span", null, day === today ? "Today" : dated(day, { weekday: "short" })), h("b", null, numberOf(day))),
       h("span", { class: "gap", style: { height: `${bars.used(d) * COL.bar}em` } }),
       looks.map((look, i) => {
-        const p = mine[i], all = heights(p), timed = look === 0, two = all.length === 3 && look < 2;
+        const p = mine[i], all = heights(p), timed = least ? look === 0 : look < all.length - 1, two = all.length === 3 && look < (least ? 2 : 1);
         return h("div", { class: `box7${two ? " two" : ""}${p.to <= now && p.from < now ? " over" : ""}`, style: { background: soft(p, 46) } }, timed && h("span", null, wide >= 7.4 ? words.range(p.from, p.to) : words.time(p.from)), h("b", { style: { "font-size": `${squeeze(titleOf(p), space, font, least)}em` } }, titleOf(p)));
       }), left > 0 && h("span", { class: "plus" }, looks.length + bars.used(d) ? `+${left} more` : `${left} events`));
   }), bars.shown.map((l) => barFor(l, start, top, COL.bar, 0.95)));
@@ -1256,8 +1255,8 @@ function weekFits({ plans, start, wide, tall, font }) {
 /** The same days under each other, in a tile that isn't wide enough. Of today, only what's still to come. */
 function weekList(frame, { plans, start = null, rows, flat, today, now, wide, words, font, tap, chosen, known = () => true }) {
   const whose = (p) => (wide < 13 ? dots(p.groups.slice(0, 2)) : faces(frame, p.groups, 2)), space = wide - (!flat ? 3.6 : wide < 13 ? 4 : 5);
-  // The time makes way for a name that needs its room.
-  const timed = (p, text, last) => wide >= 13 && (last ? 1.9 : 0) + widthOf(titleOf(p), font) + widthOf(text, font) * 0.9 + 1 + (wide < 13 ? 0.7 : 1.3) * Math.min(2, p.groups.length) <= space;
+  // In a tile, which says its `font`, the time makes way for a name that needs its room.
+  const timed = (p, text, last) => wide >= 13 && (!font || (last ? 1.9 : 0) + widthOf(titleOf(p), font) + widthOf(text, font) * 0.9 + 1 + (wide < 13 ? 0.7 : 1.3) * Math.min(2, p.groups.length) <= space);
   return h("div", { class: `under7${flat ? " flat" : ""}${wide < 13 ? " slim7" : ""}` }, rows.map((lines, i) => {
     const day = (start ?? today) + i, mine = inOrder(plans.filter((p) => !p.hours), day).filter((p) => day !== today || p.allDay || p.to > now || p.from >= now), shown = Math.min(mine.length, lines), left = mine.length - shown, when = (p) => (p.allDay || p.from < day * DAY ? words.on(p, day) : words.time(p.from));
     return h("div", { class: `row7${day === today ? " today" : ""}${day === chosen ? " chosen" : ""}`, style: { "flex-grow": Math.max(flat ? DAYROW.flat : DAYROW.least, lines * DAYROW.event) } }, h("button", { class: "day", key: `d${day}`, "aria-label": `${longDay(day, today)}, ${mine.length ? `${mine.length} event${mine.length > 1 ? "s" : ""}` : known(day) ? "no events" : "not loaded"}`, "aria-pressed": chosen === undefined ? null : String(day === chosen), onclick: () => tap(day) }),
@@ -1361,7 +1360,7 @@ function layered(frame, { columns, over = [], words, now, today, from, to, hourH
   for (let i = from; i < to; i++) grid.append(h("span", { class: "rule", style: { top: `${at(i * 60)}em`, left: `${side}em` } }), h("span", { class: "label", style: { top: `${at(i * 60)}em`, width: `${side - 0.35}em` } }, h("span", null, words.hour(i))));
   const block = (p, label, day, left, wide, clear, high, later) => {
     const whose = told && wide >= 5, tall = (clear / 60) * hourHeight, { em, lines, time } = nameIn(titleOf(p), wide / BLOCK.font - 0.95 - (whose ? 1.5 * Math.min(3, p.groups.length) : 0), Math.min(tall, high) / BLOCK.font, [words.range(p.real.from, p.real.to), words.time(p.real.from)], font, between(0.74, 15 / (px * BLOCK.font), 0.9));
-    return h("button", { class: `card1${high < 1.9 * BLOCK.font ? " thin" : ""}${p.free ? " free" : ""}${later ? " on" : ""}${whose ? " told1" : ""}`, key: `${label}${p.key}`, "aria-label": `${titleOf(p)}, ${words.range(p.real.from, p.real.to)}, ${names(p.groups)}`, onclick: () => open(p.real), style: { "--c": soft(p, 46), "--one": p.groups[0].color, top: `${Math.min(at(p.from - day * DAY), at(to * 60) - high)}em`, left: `${left}em`, width: `${wide}em`, height: `${high - 0.07}em` } },
+    return h("button", { class: `card1${high < 1.9 * BLOCK.font ? " thin" : ""}${p.free ? " free" : ""}${later ? " on" : ""}${whose ? " told1" : ""}`, key: `${label}${p.key}`, "aria-label": `${titleOf(p)}, ${words.range(p.real.from, p.real.to)}, ${names(p.groups)}`, onclick: () => open(p.real), style: { "--c": later && p.groups.length < 2 ? `linear-gradient(${soft(p, 46)}, ${soft(p, 46)})` : soft(p, 46), "--one": p.groups[0].color, top: `${Math.min(at(p.from - day * DAY), at(to * 60) - high)}em`, left: `${left}em`, width: `${wide}em`, height: `${high - 0.07}em` } },
       h("b", { class: lines < 2 ? "one" : "", style: { "--lines": lines, ...(em < 1 && { "font-size": `${em * BLOCK.font}em` }) } }, titleOf(p)), time && h("small", null, time), whose && faces(frame, p.groups));
   };
   let x = side;
@@ -1697,6 +1696,19 @@ const PAGE = `
   @container (min-width: 40em) and (max-height: 32em) { .body.bymonth, .body.byweek { grid-template-rows: auto auto minmax(15em, 1fr) !important; overflow: hidden auto; } }
   @media (pointer: coarse) { .room { font-size: max(.84em, 16px); } .round1, .pill, .today1, .months button, .plan > button { min-height: 44px; } .round1, .pill { min-width: 44px; } .turns button { min-height: 44px; } }
 
+  /* On a phone: one row at the top, a small month, and the list. */
+  .name1, .more1, .dropped, .shade { display: none; } .pocket .shade:not([hidden]) { display: block; position: absolute; z-index: 4; inset: calc(44px + .4em) 0 0; }
+  .pocket .page { position: relative; grid-template-rows: auto minmax(0, 1fr); padding: .3em .7em 0; gap: .15em; } .pocket .top { flex-wrap: nowrap; gap: .4em; min-height: 44px; font-size: min(1em, 4.45cqw); } .pocket .top h1, .pocket .top > .filters, .pocket .top > .btn[title] { display: none; }
+  .pocket .top > .btn { min-width: 44px; min-height: 44px; } .pocket .top > .btn[aria-label="Back"] { min-width: 2em; width: 2em; margin-left: -.4em; background: none; } .pocket .name1 { flex: 1; min-width: 0; min-height: 44px; display: grid; align-content: center; border-radius: .4em; line-height: 1.1; } .name1 b { font: 700 1.35em/1.1 var(--font-display); white-space: nowrap; } .name1 small { display: flex; align-items: center; gap: .15em; font-size: .85em; color: var(--dim); } .name1 svg { width: 1.1em; height: 1.1em; }
+  .pocket .turns { order: 0; padding: 0; } .pocket .turns button { padding: 0 .75em; font-size: .95em; min-height: 44px; border-radius: 1.5em; } .pocket .more1 { display: inline-flex; position: relative; } .more1 svg { stroke-width: 3.4; } .more1.some1::after { content: ""; position: absolute; top: .3em; right: .3em; width: .6em; height: .6em; border-radius: 50%; background: var(--accent); }
+  .pocket .dropped:not([hidden]) { position: absolute; z-index: 5; top: calc(44px + .5em); left: .7em; right: .7em; max-height: calc(100% - 44px - 1em); overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6em; padding: .8em; border-radius: calc(var(--radius) * 1.2); background: linear-gradient(var(--card), var(--card)), var(--bg); border: 1px solid var(--line); box-shadow: 0 .6em 2em rgb(0 0 0 / .35); }
+  .years, .pocket .twelve { font-size: min(1em, 4.9cqw); } .years { display: flex; align-items: center; gap: .5em; } .years b { flex: 1; text-align: center; font: 700 1.3em/1.2 var(--font-display); } .pocket .twelve button { min-height: 44px; } .who1 { display: flex; flex-wrap: wrap; gap: .4em; padding-bottom: .5em; border-bottom: 1px solid var(--line); } .line2 { display: flex; align-items: center; gap: .7em; min-height: 44px; font-weight: 600; } .line2 svg { color: var(--dim); }
+  .body.pocket1 { display: flex; flex-direction: column; gap: 0; } .pocket1 .said:not(:empty) { padding-bottom: .4em; } .month1 { flex: none; } .month1 .names { line-height: 1.55; } .win { overflow: hidden; } .win .weeks { height: auto; grid-template-rows: none; } .month1 .tight .cell .n { font-size: 1em; min-width: 1.65em; height: 1.4em; line-height: 1.4em; } .month1 .tight .marks { font-size: .72em; }
+  .run { flex: 1; min-height: 0; margin: .35em -.7em 0; padding: 0 .9em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: calc(var(--radius) * 1.3) calc(var(--radius) * 1.3) 0 0; background: var(--card); scroll-snap-type: y proximity; scroll-padding-top: .3em; } .run::after { content: ""; display: block; height: 30%; }
+  .pull { height: calc(12px + .3em); scroll-snap-align: start; } .day2 > header, .day2 .plan > button { scroll-snap-align: start; } .day2 > header { display: flex; align-items: center; gap: .5em; min-height: 2em; padding-top: .35em; } .day2:first-of-type > header { padding-top: 0; } .day2 h2 { flex: 1; min-width: 0; font: 700 1.1em/1.3 var(--font-display); } .day2 h2 small { font: 400 .84em/1.2 var(--font); color: var(--dim); margin-left: .5em; } .day2 > p, .last1 { padding: .6em 0; color: var(--dim); border-top: 1px solid var(--line); } .last1 { border: 0; } .last1:empty { display: none; }
+  .day2 .round1 { box-shadow: none; margin: -.4em -.5em -.4em 0; } .day2 .plan > button { min-height: 44px; padding: .2em 0; gap: .6em; } .day2 .plan > button .faces { font-size: 1.1em; } .day2 .plan b { flex: 1; min-width: 0; font-weight: 600; font-size: 1em; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .day2 .plan b.one1 { display: block; white-space: nowrap; text-overflow: ellipsis; } .day2 .plan .t { flex: none; }
+  @media (prefers-reduced-motion: no-preference) { .win, .win .weeks { transition: height .22s ease-out, transform .22s ease-out; } }
+
   .body.form { position: relative; height: 100%; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "fields" "end"; gap: .8em; }
   .fields { grid-area: fields; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1em 2.2em; align-content: start; grid-template-areas: "what" "when" "more"; padding: .2em .4em; }
   .fields > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85em; align-content: start; min-width: 0; } .fields .what { grid-area: what; } .fields .when { grid-area: when; } .fields .rest { grid-area: more; gap: .8em; } .fields > .left1 { display: contents; } .left1 > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1em; align-content: start; min-width: 0; }
@@ -1786,21 +1798,26 @@ function mountPage(el, frame) {
   const gear = h("button", { class: "btn round", "aria-label": "Set up calendars", title: "Set up calendars", onclick: () => frame.openSetup() }, icon("setup"));
   const plus = h("button", { class: "btn main add", "aria-label": "Add an event", onclick: () => write() }, icon("add"), h("span", null, "Add an event")), title = h("h1", null, "Calendar");
   const leaving = h("button", { class: "btn round", "aria-label": "Back", onclick: back }, icon("back")), whoBox = h("div", { class: "filters", role: "group", "aria-label": "Show" });
-  const byMonth = h("button", { key: "bymonth", onclick: () => go({ mode: "month", week: null, plan: null }) }, "Month"), byWeek = h("button", { key: "byweek", onclick: () => go({ mode: "week", week: at.day !== null && (at.day < feed.data.today || at.day >= feed.data.today + 7) ? at.day : null, plan: null }) }, "Week"), toWeek = h("div", { class: "turns", role: "group", "aria-label": "Month or week" }, byMonth, byWeek);
-  const page = h("div", { class: "page" }, h("div", { class: "top" }, leaving, title, whoBox, toWeek, plus, again, gear), body), room = h("div", { class: "room" }, page);
+  const byMonth = h("button", { key: "bymonth", onclick: () => { at.fold = false; go({ mode: "month", week: null, plan: null }); } }, "Month"), byWeek = h("button", { key: "byweek", onclick: () => go({ mode: "week", week: at.day !== null && (at.day < feed.data.today || at.day >= feed.data.today + 7) ? at.day : null, plan: null }) }, "Week"), toWeek = h("div", { class: "turns", role: "group", "aria-label": "Month or week" }, byMonth, byWeek);
+  // On a phone: the month's name instead of a title, and one button for what isn't needed often.
+  const name1 = h("button", { class: "name1", key: "name1", onclick: () => { if (at.fold && at.mode === "month" && !at.drop) fold(false); else drop("months"); } }), more1 = h("button", { class: "btn round more1", key: "more1", "aria-label": "More", "aria-expanded": "false", onclick: () => drop("more") }, icon("more")), dropped = h("div", { class: "dropped" }), shade = h("div", { class: "shade", onclick: () => drop(null) });
+  const page = h("div", { class: "page" }, h("div", { class: "top" }, leaving, name1, title, whoBox, toWeek, more1, plus, again, gear), body, shade, dropped), room = h("div", { class: "room" }, page);
   el.replaceChildren(h("style", null, BASE + BUTTONS + FIELDS + PAGE), room);
   /** A phone, or a window as narrow as one. The same as in the styles. */
   const narrow = () => room.clientWidth / (parseFloat(getComputedStyle(room).fontSize) || 16) <= 40;
+  /** And upright, like a phone is mostly held: the month is small there, and the list of events has the rest. */
+  const pocket = () => narrow() && room.clientHeight > room.clientWidth * 1.15;
 
   function back() {
     if (at.writing) return leave();
     if (at.mode === "columns") return go({ mode: "month" });
+    if (at.drop) return drop(null);
     if (narrow() && at.plan !== null) return go({ plan: null });
     place = null;
     frame.close();
   }
   function go(where) {
-    Object.assign(at, where);
+    Object.assign(at, { drop: null }, where);
     if (where.mode) { foot = null; at.scroll = null; }
     at.sure = at.which = at.trouble = null;
     feed.move();
@@ -2111,7 +2128,7 @@ function mountPage(el, frame) {
   }
   /** Scrolls so that all of something shows, or else its top. */
   function showAllOf(e) {
-    const rows = [body.querySelector(".rows"), body, body.querySelector(".foot")].find((x) => x?.contains?.(e) && x.scrollHeight > x.clientHeight + 1);
+    const rows = [body.querySelector(".run"), body.querySelector(".rows"), body, body.querySelector(".foot")].find((x) => x?.contains?.(e) && x.scrollHeight > x.clientHeight + 1);
     if (!rows) return;
     const a = e.getBoundingClientRect(), b = rows.getBoundingClientRect();
     if (a.bottom > b.bottom) rows.scrollTop += Math.min(a.top - b.top, a.bottom - b.bottom);
@@ -2126,6 +2143,11 @@ function mountPage(el, frame) {
   const dayNow = (today) => at.day ?? (at.mode !== "month" || count(monthNow(today)) === count(nowMonth(today)) ? today : firstOf(monthNow(today)));
   const weekNow = (today) => at.week ?? today;
   const range = (today) => {
+    if (pocket() && at.mode !== "columns") {
+      // The list goes on after the month, and further as someone reads on.
+      const first = dayNow(today), shown = monthNow(today), start = startOfWeek(Math.min(firstOf(monthOf(first)), firstOf(shown)), words.first);
+      return [start, Math.max(start + 42, first + 42 + (at.more ?? 0), firstOf({ y: shown.y, m: shown.m + 1 }) + 7)];
+    }
     if (at.mode === "week") return [weekNow(today), Math.max(weekNow(today) + 7, weekNow(today) === today ? today + 21 : 0)];
     const start = startOfWeek(firstOf(at.mode === "columns" ? monthOf(dayNow(today)) : monthNow(today)), words.first);
     // What's next comes along with this month, so that it isn't asked by itself.
@@ -2153,11 +2175,12 @@ function mountPage(el, frame) {
       some && h("button", { class: "pill", key: "each", "aria-expanded": String(each), onclick: () => { each = !each; feed.redraw(); } }, h("span", null, "Calendars"), icon("down"))].flat(3).filter(Boolean);
   }
   const sinceText = (text, today) => { const min = toMin(text), day = dayOf(min); return `${day === today ? "" : `${day === today - 1 ? "yesterday" : longDay(day, today)}, `}${words.time(min)}`; };
+  const switches = (data) => h("div", { class: "each", role: "group", "aria-label": "Calendars" }, data.calendars.map((c) => h("button", { class: `pill${quiet.off.has(c.id) ? " off" : ""}`, key: `c${c.id}`, role: "switch", "aria-checked": String(!quiet.off.has(c.id)), onclick: () => { if (!quiet.off.delete(c.id)) quiet.off.add(c.id); feed.redraw(); } }, icon(quiet.off.has(c.id) ? "close" : "on"), !c.groups && h("i", { class: "spot", style: { "--c": data.groups.find((g) => g.id === c.group).color } }), h("span", null, c.name), homeMark(homeOf(c)))));
   /** Single calendars to switch off, and what's wrong or missing. */
   function said(data, problem, from, to) {
     const late = data.calendars.filter((c) => c.behind), [a, b] = reach(data), day = (d) => dated(d, { month: "long", day: "numeric", year: "numeric" }), line = (...text) => h("p", { class: "late", role: "status" }, icon("late"), h("span", null, ...text));
     return h("div", { class: "said" },
-      each && h("div", { class: "each", role: "group", "aria-label": "Calendars" }, data.calendars.map((c) => h("button", { class: `pill${quiet.off.has(c.id) ? " off" : ""}`, key: `c${c.id}`, role: "switch", "aria-checked": String(!quiet.off.has(c.id)), onclick: () => { if (!quiet.off.delete(c.id)) quiet.off.add(c.id); feed.redraw(); } }, icon(quiet.off.has(c.id) ? "close" : "on"), !c.groups && h("i", { class: "spot", style: { "--c": data.groups.find((g) => g.id === c.group).color } }), h("span", null, c.name), homeMark(homeOf(c))))),
+      each && !pocket() && switches(data),
       problem ? line("Can't load your calendars right now. Trying again soon…") : !has(data, from) && line("Loading…"),
       late.length > 0 && line(late.map((c) => (c.behind === true ? `${c.name} can't be read yet.` : `${c.name} hasn't been updated since ${sinceText(c.behind, data.today)}.`)).join(" ")),
       a !== undefined && (from < a ? line(`Not loaded before ${day(a)}. Only events that are kept on this frame show there.`) : to > b && line(`Not loaded after ${day(b - 1)}. Only events that are kept on this frame show there.`)));
@@ -2228,6 +2251,126 @@ function mountPage(el, frame) {
     box.replaceChildren(grid);
   }
 
+  // ---- On a phone -----------------------------------------------------------------------------------------------------------
+  //
+  // A small month, and under it the events from the chosen day on. Reading on in them folds the month to the week of the day that's read.
+
+  const TOP1 = 12; // pixels to scroll above the first day, so that there's something to pull down to open the month again
+  let run = null, win = null, drawn = null; // the list, the window on the weeks, and what was drawn
+  let scrolled = -1000, later = null;
+  /** While a list still rolls it's left alone: a new one would stop it. What's new comes right after. */
+  const rolls = (today) => {
+    if (!run || performance.now() - scrolled > 150 || run.parentNode !== body || drawn.what !== what(today)) return false;
+    clearTimeout(later);
+    later = setTimeout(() => { if (!gone) feed.redraw(); }, 200);
+    return true;
+  };
+  const what = (today) => JSON.stringify([dayNow(today), at.mode, at.plan, at.planDay, at.drop, at.year, at.sure, at.which, at.trouble, [...quiet.groups], [...quiet.off]]);
+  const drop = (what) => { at.drop = at.drop === what ? null : what; at.year = null; feed.redraw(); };
+  /** Another day at the top of the list. The month stays as it is, open or folded. */
+  const start1 = (day) => { at.top = null; at.reading = day; go({ day, month: null, plan: null }); };
+
+  function drawDrop(data) {
+    const today = data.today;
+    more1.setAttribute("aria-expanded", String(at.drop === "more"));
+    name1.setAttribute("aria-expanded", String(at.drop === "months"));
+    dropped.hidden = shade.hidden = !at.drop;
+    if (!at.drop) return dropped.replaceChildren();
+    if (at.drop === "months") {
+      const me = monthNow(today), now = nowMonth(today), y = at.year ?? me.y, to = (by) => { at.year = y + by; feed.redraw(); };
+      return dropped.replaceChildren(h("div", { class: "years" }, h("button", { class: "round1", key: "yearback", "aria-label": "A year back", onclick: () => to(-1) }, icon("back")), h("b", { "aria-live": "polite" }, String(y)), h("button", { class: "round1", key: "yearon", "aria-label": "A year ahead", onclick: () => to(1) }, icon("next")),
+          h("button", { class: "today1", key: "today", onclick: () => { at.drop = null; start1(today); } }, "Today")),
+        h("div", { class: "twelve", role: "group", "aria-label": "Months" }, Array.from({ length: 12 }, (_, m) => h("button", { key: `mo${m}`, "aria-label": dated(firstOf({ y, m }), { month: "long", year: "numeric" }), "aria-pressed": String(y === me.y && m === me.m), onclick: () => { at.drop = null; at.fold = false; start1(y === now.y && m === now.m ? today : firstOf({ y, m })); } }, dated(firstOf({ y, m }), { month: "short" })))));
+    }
+    const line = (name, text, act) => h("button", { class: "line2", key: `more-${name}`, onclick: () => { at.drop = null; act(); } }, icon(name), text), people = filters(data);
+    dropped.replaceChildren(people.length > 0 && h("div", { class: "who1", role: "group", "aria-label": "Show" }, people, each && switches(data)),
+      line("side", "Day by the hour", () => go({ mode: "columns", day: at.reading ?? dayNow(today), month: null, plan: null })), line("refresh", "Read the calendars again", () => { feed.redraw(); void refresh(); }), maySetUp(frame) && line("setup", "Set up calendars", () => frame.openSetup()));
+  }
+
+  /** The weeks, and the name of their month. All of them are there, also when only one can be seen. */
+  function drawWeeks() {
+    const { data, plans, grid, high } = drawn, today = data.today, me = monthNow(today), day = at.reading ?? dayNow(today), first = startOfWeek(firstOf(me), words.first), weeks = Math.ceil((firstOf({ y: me.y, m: me.m + 1 }) - first) / 7), wide = grid.clientWidth / drawn.em / 7;
+    name1.replaceChildren(h("b", null, dated(firstOf(me), { month: "short" })), h("small", null, String(me.y), icon("down")));
+    name1.setAttribute("aria-label", `${dated(firstOf(me), { month: "long", year: "numeric" })}, choose a month`);
+    const box = h("div", { class: `weeks${high < 2.5 ? " tight" : ""}`, style: { "grid-auto-rows": `${high}em` } }, monthGrid({ plans: drawn.named, start: first, weeks, me, today, wide, tall: high, words, font: drawn.font, titles: false, tap: start1, chosen: day, known: known(data), people: 4 }));
+    Object.assign(drawn, { weeks, row: between(0, Math.floor((day - first) / 7), weeks - 1), month: count(me) });
+    win = h("div", { class: "win" }, box);
+    grid.replaceChildren(weekNames(first, wide), win);
+    place1();
+  }
+  /** How much of the month can be seen. */
+  function place1() {
+    const one = at.fold || at.mode === "week";
+    win.style.setProperty("height", `${(one ? 1 : drawn.weeks) * drawn.high}em`);
+    win.children[0]?.style.setProperty("transform", `translateY(${one ? -drawn.row * drawn.high : 0}em)`);
+    win.className = `win${one ? " one" : ""}`;
+  }
+  function fold(on) { at.fold = on; if (win) place1(); }
+  /** Another day came to the top of the list: the week goes along, and the month too. */
+  function follow(day) {
+    const today = drawn.data.today, row = (d) => Math.floor((d - startOfWeek(firstOf(monthNow(today)), words.first)) / 7);
+    at.day ??= dayNow(today);
+    at.reading = day;
+    at.month = monthOf(day);
+    drawWeeks();
+  }
+
+  function drawPocket(data, plans, problem) {
+    const em = parseFloat(getComputedStyle(room).fontSize) || 16, today = data.today, now = feed.now(), start = dayNow(today), end = range(today)[1], is = known(data), me = monthNow(today), named = plans.filter((p) => !p.hours);
+    const all = Math.ceil((firstOf({ y: me.y, m: me.m + 1 }) - startOfWeek(firstOf(me), words.first)) / 7), grid = h("div", { class: "month1" }), at0 = at.from1 === start ? at.top : null;
+    at.from1 = start;
+    if (at0 === null) at.reading = start;
+    const days = [];
+    for (let day = start; day < end; day++) { const mine = inOrder(named, day); if (day === start || mine.length) days.push({ day, mine }); }
+    // A word that's longer than the line is shortened, and never goes on in the next one.
+    const font = fontOf(body), space = body.clientWidth / em - 8, oneWord = (text) => text.split(/[\s-]+/).some((w) => widthOf(w, font) > space);
+    const open = (p, day) => at.plan === p.key && (at.planDay ?? start) === day;
+    const list = h("div", { class: "run", "aria-label": "Events", role: "group" }, h("div", { class: "pull" }), days.map(({ day, mine }) => h("section", { class: "day2", "data-day": String(day) },
+      h("header", null, h("h2", null, day === today ? "Today" : dated(day, { weekday: "long" }), h("small", null, dated(day, { month: "long", day: "numeric", ...(monthOf(day).y !== monthOf(today).y ? { year: "numeric" } : {}) }))), day === start && h("button", { class: "round1", key: "columns", "aria-label": "Show in calendar", title: "Everyone next to each other", onclick: () => go({ mode: "columns", day, month: null }) }, icon("side"))),
+      mine.length ? mine.map((p) => h("div", { class: `plan${day === today && !p.allDay && p.to <= now && p.from < now ? " over" : ""}` },
+        h("button", { key: `p${day}${p.key}`, "aria-expanded": String(open(p, day)), "aria-label": `${titleOf(p)}, ${words.on(p, day)}, ${names(p.groups)}`, onclick: () => { const was = open(p, day); at.day ??= start; at.plan = at.reveal = was ? null : p.key; at.planDay = day; at.sure = at.which = at.trouble = null; if (!was && folds()) at.fold = true; feed.redraw(); } }, faces(frame, p.groups), h("b", { class: oneWord(titleOf(p)) ? "one1" : null }, titleOf(p)), h("span", { class: "t" }, briefTime(words, p, day, day)[0])),
+        open(p, day) && told(data, p, false)))
+        : h("p", null, !has(data, day) ? (problem ? "Can't load this day's events." : "Loading…") : is(day) ? "No events" : "Not loaded")))), foot1 = h("p", { class: "last1" });
+    list.append(foot1);
+    body.replaceChildren(said(data, problem, start, start + 1), grid, list);
+    // Weeks as low as a finger can still press, and lower on a small phone: half of the page is for the list.
+    drawn = { data, plans, named, grid, em, what: what(today), font: fontOf(body), high: between(Math.max(1.85, 34 / em), (room.clientHeight / em / 2 - 5.2) / all, 2.4) };
+    run = list;
+    drawWeeks();
+    // What someone reads stays where it is, also when there's more or less above it now.
+    const spot = at0 !== null && at.spot && [...list.querySelectorAll(".day2")].find((e) => Number(e.dataset.day) >= at.spot.day);
+    run.scrollTop = Math.max(spot && Number(spot.dataset.day) > start ? spot.getBoundingClientRect().top - list.getBoundingClientRect().top + (Number(spot.dataset.day) === at.spot.day ? at.spot.off : 0) : at0 ?? 0, at.fold ? TOP1 : 0);
+    at.top = run.scrollTop;
+    let asked = false;
+    const further = () => {
+      if (asked) return;
+      const loaded = has(data, end - 1);
+      if (!loaded || !reaches(data, end + 1) || frame.example) return foot1.replaceChildren(loaded && days.length < 2 ? "" : loaded ? "" : "Loading…");
+      if (run.scrollHeight - run.scrollTop - run.clientHeight > 600) return;
+      // With little in them, a few months at once.
+      asked = true;
+      at.more = (at.more ?? 0) + (days.length < 6 ? 119 : 35);
+      if ((at.more ?? 0) > 420) return;
+      foot1.replaceChildren("Loading…");
+      feed.move();
+    };
+    // With so little in it that there'd be nothing to scroll then, the month stays open.
+    const folds = () => list.scrollHeight - list.clientHeight - (drawn.weeks - 1) * drawn.high * em > TOP1 + 4;
+    run.addEventListener("scroll", () => {
+      if (run !== list) return;
+      scrolled = performance.now();
+      const y = list.scrollTop, before = at.top ?? 0;
+      at.top = y;
+      if (at.mode === "month") { if (!at.fold && y > TOP1 + 4 && y > before && folds()) fold(true); else if (at.fold && y <= 1 && y < before) fold(false); }
+      const edge = list.getBoundingClientRect().top, box = edge + 24, on = [...list.querySelectorAll(".day2")].filter((e) => e.getBoundingClientRect().top <= box).at(-1), day = on ? Number(on.dataset.day) : start;
+      at.spot = on && { day, off: edge - on.getBoundingClientRect().top };
+      if (day !== at.reading) follow(day);
+      further();
+    }, { passive: true });
+    swipes(grid, (by) => { if (at.fold || at.mode === "week") start1((at.reading ?? start) + by * 7); else { const m = fromCount(count(monthNow(today)) + by); start1(count(m) === count(nowMonth(today)) ? today : firstOf(m)); } });
+    setTimeout(() => { if (!gone && run === list) further(); });
+  }
+
   /** The events of a day. */
   function drawDay(data, plans, problem) {
     const day = dayNow(data.today), mine = inOrder(plans, day), now = feed.now();
@@ -2273,6 +2416,9 @@ function mountPage(el, frame) {
     toWeek.hidden = form || !data?.any;
     leaving.replaceChildren(icon(form ? "close" : "back"));
     for (const [b, mode] of [[byMonth, "month"], [byWeek, "week"]]) b.setAttribute("aria-pressed", String(at.mode === mode || (mode === "month" && at.mode === "columns")));
+    const small = pocket() && !form && !!data?.any;
+    room.className = `room${small ? " pocket" : ""}`;
+    if (!small) dropped.hidden = shade.hidden = true;
     // What someone is typing in stays as it is, whatever happens to the wall.
     if (form) { whoBox.replaceChildren(); return void (body.querySelector("form") || drawForm()); }
     const say = emptyWords(data, problem, data?.groups.length, maySetUp(frame));
@@ -2282,6 +2428,7 @@ function mountPage(el, frame) {
       const none = data && !data.any, may = maySetUp(frame);
       return body.replaceChildren(h("div", { class: "empty" }, say[0] && h("b", null, say[0]), none ? [h("span", null, `${may ? "Add your Google calendars, or the private link of another one, like from Apple or Outlook." : "Someone who signs in can add your calendars."} Or start with an event of your own: press Add an event.`), may && h("button", { class: "btn", onclick: () => frame.openSetup() }, icon("add"), "Add a calendar")] : say[1] && h("span", null, say[1])));
     }
+    if (small && at.mode !== "columns" && rolls(data.today)) return;
     // A day in another month than the answer we have: its plans are on their way.
     const plans = choose(data.plans, seen), scrolls = [".rows", ".foot", ".months", ".next", ".grid"].map((c) => [c, body.querySelector(c)?.scrollTop ?? 0, body.querySelector(c)?.scrollLeft ?? 0]), people = filters(data), sideways = whoBox.scrollLeft;
     whoBox.replaceChildren(...people);
@@ -2289,6 +2436,13 @@ function mountPage(el, frame) {
     whoBox.scrollLeft = sideways;
     body.className = `body by${at.mode}${at.mode === "columns" ? " columns" : ""}${at.day !== null ? " picked" : ""}${at.plan !== null && at.mode === "month" ? " reading" : ""}`;
     if (foot) foot = plans.find((p) => p.key === foot.key) ?? null; // someone else may have changed it, or removed it
+    if (small) {
+      const me = monthNow(data.today);
+      more1.className = `btn round more1${quiet.groups.size || quiet.off.size ? " some1" : ""}`;
+      drawDrop(data);
+      if (at.mode !== "columns") { body.className = "body pocket1"; return drawPocket(data, plans, problem); }
+      name1.replaceChildren(h("b", null, dated(firstOf(me), { month: "short" })), h("small", null, String(me.y), icon("down")));
+    }
     if (at.mode === "columns") body.replaceChildren(said(data, problem, dayNow(data.today), dayNow(data.today) + 1), drawColumns(data, plans));
     else {
       const first = at.mode === "week" ? weekNow(data.today) : firstOf(monthNow(data.today)), end = at.mode === "week" ? first + 7 : firstOf({ y: monthNow(data.today).y, m: monthNow(data.today).m + 1 }), grid = h("div", { class: "grid" });
