@@ -230,6 +230,20 @@ test("asks only for what's new, and everything again when Google has forgotten o
   assert.equal(reads().at(-1), "all");
 });
 
+test("when Google doesn't take the short question, it's asked in full from then on", async (t) => {
+  const m = await open(t);
+  google.same = true;
+  google.put(SAM, event("Dentist", 1, "10:00", "11:00"));
+  await m.later();
+  assert.deepEqual((await m.plans()).map((p) => p.title), ["Dentist"]);
+  const from = google.asked.length;
+  google.put(SAM, event("Haircut", 2, "10:00", "11:00"));
+  await m.later();
+  assert.deepEqual((await m.plans()).map((p) => p.title), ["Dentist", "Haircut"]);
+  const reads = google.asked.slice(from).filter((q) => q.method === "GET" && q.path.endsWith("/events"));
+  assert.ok(reads.length === 1 && reads[0].query.fields.length > 80 && reads[0].query.syncToken, "once, and only what's new");
+});
+
 for (const terse of [false, true]) test(`changes to a series in Google${terse ? ", when it only says that the series is gone" : ""}`, async (t) => {
   const m = await open(t), id = google.put(SAM, event("Choir", 0, "18:00", "19:00", { recurrence: ["RRULE:FREQ=DAILY;COUNT=5"] }));
   google.terse = terse;

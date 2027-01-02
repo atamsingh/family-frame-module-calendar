@@ -19,6 +19,8 @@ export const google = {
       off: false, down: false, slow: 0, limited: 0, lose: 0,
       /** Says only that a series is gone, and not which of its days. */
       terse: false,
+      /** Refuses a question about what's new that isn't the same as the first one. */
+      same: false,
       /** Runs just before a change, for someone who is quicker. */
       before: null,
     });
@@ -180,6 +182,7 @@ function listEvents(c, role, q) {
   const all = (b) => [...c.events.values()].flatMap((e) => (e.recurrence && e.status !== "cancelled" ? instances(c, e, b) : e.recurrence || e.recurringEventId ? [] : [e]));
   let found, mark;
   if (q.get("syncToken")) {
+    if (google.same && !q.get("fields").includes("etag")) throw new No(400, "invalidParameter");
     for (const no of ["timeMin", "timeMax", "orderBy", "q", "iCalUID", "updatedMin"]) if (q.has(no)) throw new No(400, "invalidParameter");
     const old = JSON.parse(Buffer.from(q.get("syncToken"), "base64url"));
     if (old.calendar !== c.id || google.forgotten >= old.serial) throw new No(410, "fullSyncRequired");

@@ -923,6 +923,7 @@ export default async function start(rails) {
       throw error;
     }
   }
+  let brief = true; // until Google says that it doesn't take the short question
   /**
    * Reads a calendar in Google: everything the first time and once a day, and only what's new after that. Of a series that changed in
    * any way all days are read again, so it doesn't matter how exactly Google tells about it.
@@ -933,9 +934,11 @@ export default async function start(rails) {
     let got;
     try {
       // Mostly nothing is new, so that's asked first, in a question that's as short as it can be. What is new is asked in full.
-      if (still) {
-        const news = await askThere("GET", inCalendar(c.address), { query: { singleEvents: true, maxResults: 2500, fields: BRIEFLY, syncToken: before.sync } });
-        if (!news.items?.length && !news.nextPageToken && (news.accessRole ?? null) === before.role) return { sync: news.nextSyncToken ?? null, role: before.role, print: before.print };
+      if (still && brief) {
+        const news = await askThere("GET", inCalendar(c.address), { query: { singleEvents: true, maxResults: 2500, fields: BRIEFLY, syncToken: before.sync } })
+          // Its documentation isn't clear on whether a question may be shorter than the first one. If it isn't, all of them are asked in full.
+          .catch((error) => { if (error.code !== "g-strange") throw error; brief = false; return null; });
+        if (news && !news.items?.length && !news.nextPageToken && (news.accessRole ?? null) === before.role) return { sync: news.nextSyncToken ?? null, role: before.role, print: before.print };
       }
       got = await pages(inCalendar(c.address), { singleEvents: true, maxResults: 2500, fields, ...(still ? { syncToken: before.sync } : range) });
     } catch (error) {
