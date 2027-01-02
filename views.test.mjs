@@ -1,7 +1,7 @@
 // Checks the parts of the views that only think, and the setup screen. Run it with: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyFor, choose, dayName, fitCompact, fitMonth, hoursFor, lanesOf, lettersFor, mount, onDay, pack, repeatText, sideBySide, stepsToSend, stretches, timesAsLarge, understand, untilWhen, wordsFor } from "./views.js";
+import { busyFor, choose, dayName, fitCards, fitCompact, fitMonth, fitWeek, hoursFor, lanesOf, lettersFor, mount, onDay, pack, placeNames, readBack, repeatText, sideBySide, soonText, stackIn, stepsToSend, stretches, timesAsLarge, understand, untilWhen, upcoming, wordsFor } from "./views.js";
 
 const at = (text) => Date.parse(`${text}Z`) / 60_000, day = (text) => Date.parse(text) / 86_400_000;
 const plan = (from, to, more) => ({ from: at(from), to: at(to), title: "x", groups: [{ id: "a", name: "Sam" }], ...more });
@@ -72,6 +72,36 @@ test("a week's plans in lines", () => {
   const whole = (from, to) => plan(`${from}T00:00`, `${to}T00:00`, { allDay: true }), first = day("2027-01-10");
   const lanes = lanesOf([whole("2027-01-08", "2027-01-12"), whole("2027-01-11", "2027-01-13"), whole("2027-01-13", "2027-01-20"), whole("2027-01-17", "2027-01-18"), plan("2027-01-12T23:00", "2027-01-13T00:00")], first);
   assert.deepEqual(lanes.map((l) => [l.lane, l.from, l.to]), [[0, 0, 2], [1, 1, 3], [0, 2, 3], [0, 3, 7]]);
+});
+
+test("what's next: what's still to begin, and how soon", () => {
+  const now = at("2027-01-12T17:00"), a = plan("2027-01-12T18:00", "2027-01-12T19:00", { title: "a" }), b = plan("2027-01-13T09:00", "2027-01-13T10:00", { title: "b" }), on = plan("2027-01-12T16:00", "2027-01-12T17:30", { title: "on" });
+  assert.deepEqual(upcoming([b, on, { ...a, hours: true, title: "hours" }, a], now).map((p) => p.title), ["a", "b"]);
+  assert.deepEqual(upcoming([on], now).map((p) => p.title), ["on"], "what's on now, when nothing comes after it");
+  assert.equal(upcoming([a, b], now, 1).length, 1);
+  const say = (from, more) => soonText(plan(from, from, more), now);
+  assert.deepEqual(["2027-01-12T16:30", "2027-01-12T17:20", "2027-01-12T18:10", "2027-01-12T20:00", "2027-01-13T09:00", "2027-01-15T09:00"].map((t) => say(t)), ["Now", "In 20 min", "In 1 hour", "Tonight", "Tomorrow", "Friday, Jan 15"]);
+  assert.equal(say("2027-01-12T00:00", { allDay: true }), "Today");
+  assert.match(say("2028-01-15T09:00"), /2028/);
+});
+
+test("the line next to Save reads it all back", () => {
+  const w = { title: "Swimming", fromDay: "2027-01-18", toDay: "2027-01-18", from: "16:00", to: "17:00", whole: false, repeat: "never", weekdays: [], until: "" }, sam = { id: "person:1", name: "Sam" }, today = day("2027-01-12");
+  const say = (more, group = sam) => readBack({ ...w, ...more }, group, today, twelve).join(" | ");
+  assert.equal(say({}), "Swimming for Sam | Monday, January 18, 4 to 5 pm");
+  assert.equal(say({ title: " ", fromDay: "2027-01-12", toDay: "2027-01-12" }, { id: "everyone", name: "Everyone" }), "New event for everyone | Today, 4 to 5 pm");
+  assert.equal(say({}, null), "Swimming | Monday, January 18, 4 to 5 pm");
+  assert.equal(say({ whole: true }), "Swimming for Sam | Monday, January 18, all day");
+  assert.equal(say({ whole: true, toDay: "2027-01-20" }), "Swimming for Sam | Monday, January 18 to Wednesday, January 20");
+  assert.equal(say({ from: "22:00", toDay: "2027-01-19", to: "06:00" }), "Swimming for Sam | Monday, January 18, 10 pm to 6 am");
+  assert.equal(say({ toDay: "2027-01-20" }), "Swimming for Sam | Monday, January 18, 4 pm to Wednesday, January 20, 5 pm");
+  assert.equal(say({ repeat: "weekly", weekdays: [1] }), "Swimming for Sam | Every Monday, 4 to 5 pm");
+  assert.equal(say({ repeat: "weekly", weekdays: [0, 4, 2], until: "2027-06-30" }), "Swimming for Sam | Every Tue, Thu and Sun, 4 to 5 pm, until June 30");
+  assert.equal(say({ repeat: "every 2 weeks", weekdays: [1] }), "Swimming for Sam | Every 2 weeks on Monday, 4 to 5 pm");
+  assert.equal(say({ repeat: "monthly" }), "Swimming for Sam | Every month on the 18th, 4 to 5 pm");
+  assert.equal(say({ repeat: "monthly", fromDay: "2027-01-22", toDay: "2027-01-22", whole: true }), "Swimming for Sam | Every month on the 22nd, all day");
+  assert.equal(say({ repeat: "yearly" }), "Swimming for Sam | Every January 18, 4 to 5 pm");
+  assert.equal(say({ fromDay: "" }), "Swimming for Sam | ", "nothing about a day that isn't there");
 });
 
 // ---- What fits in a tile ------------------------------------------------------------------------------------------------------
@@ -151,6 +181,42 @@ test("a month: weeks with titles, or dots with what's next where there's room", 
   assert.ok(fit(3, 3).weeks < 6, "a tile too low for a month has fewer weeks");
 });
 
+test("a day in the month: names while they fit, over two lines when there's room, and how many more", () => {
+  const two = [2, 1], one = [1];
+  assert.deepEqual(stackIn([two, one], 3, 0.5), { looks: [0, 0], left: 0 });
+  assert.deepEqual(stackIn([two, two], 3, 0.5), { looks: [0, 1], left: 0 }, "the first one has the room that's left");
+  assert.deepEqual(stackIn([one, one, one], 2.5, 0.5), { looks: [0, 0], left: 1 });
+  assert.deepEqual(stackIn([one, one, one], 2.2, 0.5), { looks: [0], left: 2 }, "room for \"+2 more\" too");
+  assert.deepEqual(stackIn([one], 1.5, 0.5, 2), { looks: [0], left: 2 }, "bars that were left out count too");
+  for (let n = 0; n < 12; n++) for (let room = 1; room < 9; room += 0.3) { const { looks, left } = stackIn(Array(n).fill(two), room, 0.5); assert.ok(looks.reduce((sum, i) => sum + two[i], 0) + (left ? 0.5 : 0) <= room + 0.01 || !looks.length); assert.equal(looks.length + left, n); }
+});
+
+test("cards and seven days: never more than fits, in every size and text size", () => {
+  for (let cols = 3; cols <= 24; cols++) for (let rows = 3; rows <= 12; rows++) {
+    const [wide, tall] = room(cols, rows), name = `${cols}x${rows}`;
+    for (const many of [1, 3, 8]) { const c = fitCards(wide, tall, many); assert.ok(c.shown >= 1 && c.shown <= many && Math.ceil(c.shown / c.columns) * ((c.brief ? 3.5 : 5.3) + 0.5) * c.z <= tall + 0.6 * c.z || c.shown === 1, name); }
+    for (const counts of [[0, 0, 0, 0, 0, 0, 0], [1, 0, 2, 0, 0, 3, 1], [14, 6, 9, 5, 6, 3, 8]]) {
+      const w = fitWeek(counts, wide, tall);
+      if (w.look === "columns") { assert.ok(wide / w.z / 7 >= 4.3, name); continue; }
+      assert.ok(w.rows.length >= 1 && w.rows.length <= 7 && w.rows.every((n) => n >= 1), name);
+      if (w.rows.length > 1) assert.ok(w.rows.reduce((sum, n) => sum + Math.max(w.flat ? 1.75 : 2.75, n * 1.5 + (w.flat ? 0.3 : 0.6)), 0) * w.z <= tall + 0.01, name);
+    }
+    rising(steps.map((n) => Math.round(fitWeek([1, 1, 1, 1, 1, 1, 1], wide, tall, lettersFor(n)).z * 1000)));
+  }
+  assert.equal(fitWeek([1, 1, 1, 1, 1, 1, 1], ...room(12, 6)).look, "columns");
+  assert.equal(fitWeek([1, 1, 1, 1, 1, 1, 1], ...room(6, 8)).look, "list");
+});
+
+test("a name that doesn't fit in its block is next to it, and never over another one", () => {
+  const say = (blocks, end = 20) => placeNames(blocks, end).map((n) => n && `${n.at} ${n.room}`);
+  assert.deepEqual(say([{ from: 0, to: 6, need: 5 }]), ["in 5"]);
+  assert.deepEqual(say([{ from: 2, to: 4, need: 5 }]), ["after 5"]);
+  assert.deepEqual(say([{ from: 16, to: 18, need: 5 }]), ["before 5"]);
+  assert.deepEqual(say([{ from: 0, to: 2, need: 5 }, { from: 3, to: 4, need: 5 }]), [null, "after 5"]);
+  assert.deepEqual(say([{ from: 0, to: 2, need: 5 }, { from: 7, to: 9, need: 5 }, { from: 10, to: 11, need: 5 }]), ["after 5", null, "after 5"], "the room is taken only once");
+  assert.deepEqual(say([{ from: 0, to: 2, need: 6 }, { from: 6, to: 12, need: 5 }]), ["after 4", "in 5"], "cut, when most of it can be read");
+});
+
 test("rows: whole ones only, in columns, and how many are left out", () => {
   const day = (n, high = 1) => ({ head: 1, items: Array(n).fill(high) }), parts = (p) => p.columns.map((c) => c.map((x) => [x.day, x.from, x.to, x.left]));
   assert.deepEqual(parts(pack([day(2), day(1)], 5, 1, 1)), [[[0, 0, 2, 0], [1, 0, 1, 0]]]);
@@ -207,6 +273,7 @@ const page = new EventTarget(); // for `pointerup` anywhere
 globalThis.addEventListener = page.addEventListener.bind(page);
 globalThis.removeEventListener = page.removeEventListener.bind(page);
 
+let visit = 0; // someone opening the page, and not the same page made anew
 const soon = () => new Promise((ok) => setTimeout(ok, 5));
 const groups = [{ id: "person:1", name: "Sam", color: "#b4552d", person: true }, { id: "everyone", name: "Everyone", color: "#5b6470" }];
 const link = { id: "c1", kind: "link", name: "Sam's work", group: "person:1", counts: true, titles: true, found: 12, skipped: 0 };
@@ -248,10 +315,86 @@ test("setting up opens to the list, without a title or a way back of its own", a
   assert.deepEqual(did, ["close"]);
 });
 
-test("the page has the month's name in full, and a short one for a phone", async (t) => {
-  const { el } = await show(t, "page", { calendars: [link] }), [whole, brief] = ["whole", "brief"].map((c) => el.all.find((e) => e.attributes.class === c)?.textContent);
-  assert.match(whole, /January 2027/);
-  assert.match(brief, /Jan 2027/);
+/** The full page, with what it asked for and whatever else is in the answer. */
+async function pageOf(t, said = {}, more = {}) {
+  const asked = [], call = async (path) => { asked.push(path); return path === "for" ? groups : path === "ideas" ? { ideas: [] } : { today: "2027-01-12", timezone: "UTC", groups, calendars: [link], plans: [], any: true, loading: false, ...said }; };
+  return { ...(await show(t, "page", undefined, { call, opened: { visit: ++visit }, ...more })), asked };
+}
+const pressed = (el, box) => el.querySelector(box).all.filter((e) => e.attributes["aria-pressed"] === "true").map((e) => e.attributes["aria-label"] ?? e.textContent);
+
+test("a row of months, from this one to twelve months ahead, and a year back", async (t) => {
+  const { el, press, asked, button } = await pageOf(t, { reach: ["2026-11-11", "2028-02-16"] }), row = () => el.querySelector(".months").textContent;
+  assert.equal(row(), "2027JanFebMarAprMayJunJulAugSepOctNovDec2028Jan");
+  assert.deepEqual(pressed(el, ".months"), ["January 2027"]);
+  assert.match(asked[0], /^plans\?from=2026-12-27|^plans\?from=2026-12-28/);
+  press("September 2027");
+  await soon();
+  assert.deepEqual(pressed(el, ".months"), ["September 2027"]);
+  assert.ok(asked.some((p) => /from=2027-08-(29|30)/.test(p)));
+  assert.equal(button("A year ahead"), undefined);
+  press("A year back");
+  assert.equal(row(), "2026JanFebMarAprMayJunJulAugSepOctNovDec2027Jan");
+  assert.deepEqual(pressed(el, ".months"), [], "what's below stays what it was until another month is pressed");
+  press("March 2026");
+  await soon();
+  assert.match(el.querySelector(".said").textContent, /Not loaded before November 11, 2026\. Only events that are kept on this frame show there/);
+  press("Today");
+  await soon();
+  assert.deepEqual([pressed(el, ".months"), el.querySelector(".said").textContent], [["January 2027"], ""]);
+});
+
+test("a day outside of what's read says so, and isn't just empty", async (t) => {
+  const { el, press } = await pageOf(t, { reach: ["2026-11-11", "2028-02-16"] });
+  press("A year back");
+  press("March 2026");
+  await soon();
+  const cell = el.querySelectorAll(".day").find((e) => /March 10/.test(e.attributes["aria-label"]));
+  assert.doesNotMatch(cell.attributes["aria-label"], /no events/);
+  cell.dispatchEvent(new Event("click"));
+  await soon();
+  assert.match(el.querySelector(".plans").textContent, /Not loaded/);
+  press("Today");
+  await soon();
+  assert.match(el.querySelector(".plans").textContent, /No events/);
+});
+
+test("month or week, and the days before and after", async (t) => {
+  const plans = [{ id: "1", cal: "c1", title: "Dentist", start: "2027-01-13T10:00", end: "2027-01-13T11:00" }];
+  const { el, press, asked } = await pageOf(t, { plans });
+  press("Week");
+  await soon();
+  assert.match(el.textContent, /January 12 to 18/);
+  assert.match(el.querySelector(".grid").textContent, /Dentist/);
+  press("Seven days later");
+  await soon();
+  assert.match(el.textContent, /January 19 to 25/);
+  assert.ok(asked.some((p) => /from=2027-01-19/.test(p)));
+  press("Today");
+  await soon();
+  assert.match(el.textContent, /January 12 to 18/);
+  press("Month");
+  await soon();
+  assert.ok(el.querySelector(".months"));
+});
+
+test("what's next opens its day and the event itself", async (t) => {
+  const plans = [{ id: "1", cal: "c1", title: "Dentist", start: "2099-01-13T10:00", end: "2099-01-13T11:00" }];
+  const { el } = await pageOf(t, { today: "2099-01-12", plans });
+  const card = el.querySelector(".next").querySelector("button");
+  assert.match(card.attributes["aria-label"], /Dentist/);
+  card.dispatchEvent(new Event("click"));
+  await soon();
+  assert.match(el.querySelector(".plans").textContent, /January 13/);
+  assert.ok(el.querySelector(".part"), "it's open");
+});
+
+test("with one person there's nothing to filter, and nothing for it", async (t) => {
+  const one = await pageOf(t, { groups: [groups[0]] });
+  assert.equal(one.el.querySelector(".filters").textContent, "");
+  const two = await pageOf(t);
+  assert.match(two.el.querySelector(".filters").textContent, /AllSamEveryone/);
+  two.press("Sam");
+  assert.deepEqual(pressed(two.el, ".filters"), ["Sam"]);
 });
 
 test("everything that leads to setting up asks the frame for it", async (t) => {
@@ -285,11 +428,11 @@ test("tiles draw at every size and in every look, and a private plan stays Busy"
   const calendars = [{ id: "c1", name: "Sam's work", group: "person:1", counts: true }, { id: "c2", name: "Family", group: "everyone", counts: true }];
   const plans = [{ id: "h", cal: "c1", start: `${on(0)}T00:10`, end: `${on(0)}T23:50` }, { id: "p", cal: "c2", title: "Fair", start: on(0), end: on(2), allDay: true }, ...Array.from({ length: 15 }, (_, i) => ({ id: `n${i}`, cal: "c2", title: `Plan ${i}`, start: `${on(1)}T${String(i + 5).padStart(2, "0")}:00`, end: `${on(1)}T${String(i + 6).padStart(2, "0")}:30` }))];
   const call = async () => ({ today: on(0), timezone: "UTC", groups, calendars, plans, any: true, loading: false });
-  for (const [view, look, sizes] of [["compact", undefined, [[4, 2], [6, 3], [12, 2], [12, 12], [4, 12], [24, 12]]], ...["month", "days", "list"].map((look) => ["standard", look, [[3, 3], [6, 4], [12, 3], [4, 12], [12, 12], [24, 20]]])]) for (tile of sizes) {
+  for (const [view, look, sizes] of [["compact", undefined, [[4, 2], [6, 3], [12, 2], [12, 12], [4, 12], [24, 12]]], ...["month", "week", "days", "list"].map((look) => ["standard", look, [[3, 3], [6, 4], [12, 3], [4, 12], [12, 12], [24, 20]]])]) for (tile of sizes) {
     const { el, away } = await show(t, view, undefined, { settings: { look, clock: "24", week: "1" }, call }), at = `${view} ${look ?? ""} ${tile.join("x")}`;
     assert.ok(!el.textContent.includes("Can't load"), at);
-    assert.match(el.textContent, view === "compact" ? /Sam.*ntil 23:50/ : look === "month" ? /MTWTFSS|MonTue/ : /Fair/, at);
-    if (look === "list" && tile[1] > 3) assert.match(el.textContent, /Busy/, at);
+    assert.match(el.textContent, view === "compact" ? (tile[0] < 8 && tile[1] < 4 ? /Fair|Plan 0/ : /Sam/) : look === "month" ? /MTWTFSS|MonTue/ : /Fair/, at);
+    if (/list|week/.test(look) && tile[1] > 3 && tile[0] > 11) assert.match(el.textContent, /Busy/, at);
     assert.doesNotMatch(el.textContent, /undefined|NaN/, at);
     away();
   }
@@ -445,18 +588,21 @@ test("how often a plan repeats, in words", () => {
 const keptCalendar = { id: "kept", name: "Kept on this frame", groups: ["person:1", "everyone"], counts: true, change: true };
 const cake = { id: "p1", cal: "kept", title: "Cake", start: "2027-01-12T17:00", end: "2027-01-12T18:00", group: "person:1" };
 /** The full page with these plans. `answers` is what the server half says to a change, by path. */
-let visit = 0; // someone opening the page, and not the same page made anew
-async function showPage(t, plans, { answers = {}, one = {}, anew = false } = {}) {
+async function showPage(t, plans, { answers = {}, one = {}, anew = false, ideas = [] } = {}) {
   const sent = [], known = { plans };
   const call = async (path, body) => {
     if (body) { sent.push({ path, body: JSON.parse(JSON.stringify(body)) }); const said = answers[path]?.(body) ?? { ok: true, plan: { ...cake, ...body, id: body.id ?? "new" } }; if (said instanceof Error) throw said; return said; }
     if (path === "for") return groups;
+    if (path === "ideas") return { ideas };
     if (path.startsWith("plan?")) return { place: null, notes: null, plan: { ...cake, weekdays: undefined, ...one } };
     return { today: "2027-01-12", timezone: "UTC", groups, calendars: [keptCalendar, link], plans: known.plans, any: true, loading: false };
   };
   const page = await show(t, "page", undefined, { call, opened: { visit: anew ? visit : ++visit } });
   return { ...page, sent, known, bad: () => page.el.querySelector("#bad").textContent, value: (id) => page.el.querySelector(`#${id}`).value };
 }
+
+/** What the marks in an opened event are called: they have no words that show. */
+const kept = (el) => el.querySelector(".plans").querySelectorAll(".home").map((e) => e.attributes["aria-label"]);
 
 test("adding a plan starts from the chosen day, and says what's missing", async (t) => {
   const { el, press, type, sent, titles, bad, value } = await showPage(t, []);
@@ -465,7 +611,6 @@ test("adding a plan starts from the chosen day, and says what's missing", async 
   await soon();
   assert.equal(titles()[0], "Add an event");
   assert.equal(value("from-day"), "2027-01-14");
-  assert.match(el.textContent, /doesn't go to anyone's Google or Apple calendar/);
   press("Save");
   assert.equal(bad(), "Give it a title.");
   type("title", "Swimming");
@@ -481,6 +626,53 @@ test("adding a plan starts from the chosen day, and says what's missing", async 
   await soon();
   assert.deepEqual(sent, [{ path: "add-plan", body: { title: "Swimming", group: "person:1", place: "", notes: "", start: "2027-01-15T16:30", end: "2027-01-15T17:30", repeat: "never", weekdays: [], until: "" } }]);
   assert.equal(titles()[0], "Calendar");
+});
+
+test("an event by touch alone: a title someone used before, a day, and the time in steps", async (t) => {
+  const { el, press, sent } = await showPage(t, [], { ideas: ["Swimming", "Football"] });
+  press("Add an event");
+  await soon();
+  press("Swimming");
+  press("Sam");
+  press("Friday, January 15");
+  press("Starts 15 minutes later");
+  press("Ends 15 minutes later");
+  press("Every week");
+  press("Wednesday");
+  const line = el.querySelector(".back1").textContent;
+  press("Save");
+  await soon();
+  const { start, end, ...more } = sent[0].body;
+  assert.deepEqual([more.title, more.group, more.repeat, [...more.weekdays].sort()], ["Swimming", "person:1", "weekly", [3, 5]]);
+  assert.match(start, /^2027-01-15T\d\d:15$/);
+  assert.equal(Date.parse(`${end}Z`) - Date.parse(`${start}Z`), 75 * 60_000, "the end moved along, and then a quarter more");
+  assert.match(line, /^Swimming for SamEvery Wed and Fri, |^Swimming for Sam Every Wed and Fri, /);
+});
+
+test("further away: any day from a month, and any time from its hours and minutes", async (t) => {
+  const { el, press, sent } = await showPage(t, [], { ideas: ["Swimming"] });
+  press("Add an event");
+  await soon();
+  press("Swimming");
+  press("Everyone");
+  press("Choose another day");
+  press("Next month");
+  press("Wednesday, February 24");
+  el.querySelector(".big1").dispatchEvent(new Event("click"));
+  press("9 am");
+  press("20 minutes");
+  press("Save");
+  await soon();
+  assert.equal(sent[0].body.start, "2027-02-24T09:20");
+  assert.equal(sent[0].body.end, "2027-02-24T10:20");
+});
+
+test("without titles from before there are still some to press", async (t) => {
+  const { el, press } = await showPage(t, []);
+  press("Add an event");
+  await soon();
+  assert.match(el.textContent, /Dentist.*Birthday/);
+  press("Cancel");
 });
 
 test("a half-written plan is there again, until Cancel", async (t) => {
@@ -561,14 +753,14 @@ test("removing asks first: one day of a repeating plan, or all of them", async (
   assert.equal(button("Remove"), undefined, "its details are closed");
 });
 
-test("a plan from a link says where it's changed, and one of two people can be changed for each", async (t) => {
+test("a small mark says where an event is kept, and one of two people can be changed for each", async (t) => {
   const { el, press, button } = await showPage(t, [{ id: "l1", cal: "c1", title: "Dentist", start: "2027-01-12T10:00", end: "2027-01-12T11:00" }, cake, { ...cake, id: "p2", group: "everyone" }]);
   press("Dentist");
-  assert.match(el.textContent, /From the calendar Sam's work\. It can only be changed there\./);
+  assert.deepEqual(kept(el), ["From a private link: Sam's work"]);
   assert.equal(button("Change"), undefined);
   press("Cake");
-  assert.match(el.textContent, /Kept on this frame\./);
-  assert.equal(el.all.filter((e) => e.tagName === "button" && e.textContent === "Change").length, 2);
+  assert.deepEqual(kept(el), ["Only on this frame: Kept on this frame", "Only on this frame: Kept on this frame"]);
+  assert.deepEqual(el.querySelectorAll(".tool").map((e) => e.attributes["aria-label"]), ["Change for Sam", "Remove for Sam", "Change for Everyone", "Remove for Everyone"]);
 });
 
 // ---- Google ----------------------------------------------------------------------------------------------------------------------
@@ -709,21 +901,21 @@ test("a new event goes to the calendar of whoever it's for, unless someone choos
     await soon();
     type("title", "Dentist");
     for (const label of presses) press(label);
-    const text = el.textContent;
+    const text = el.textContent, mark = el.querySelector(".back1").querySelector(".home").attributes["aria-label"];
     press("Save");
     await soon();
-    return [sent[0].body.cal, text];
+    return [sent[0].body.cal, text, mark];
   };
-  const [first, text] = await add("Sam");
+  const [first, text, mark] = await add("Sam");
   assert.equal(first, "g1");
-  assert.match(text, /Where should it be saved\?Google: Sam's calendarGoogle: Sam's workOnly on this frame.*saved in Google, in the calendar Sam's calendar\./s);
+  assert.match(text, /Sam's calendarSam's work/);
   assert.equal((await add("Sam", "Google: Sam's work"))[0], "g3");
-  const [kept, words] = await add("Sam", "Only on this frame");
-  assert.equal(kept, undefined);
-  assert.match(words, /doesn't go to anyone's Google/);
+  const [here, , kept1] = await add("Sam", "Only on this frame");
+  assert.equal(here, undefined);
+  assert.deepEqual([mark, kept1], ["Google: Sam's calendar", "frame"].map((m) => (m === "frame" ? "Only on this frame" : `In ${m}`)));
   const [everyone, none] = await add("Sam", "Google: Sam's work", "Everyone");
   assert.equal(everyone, undefined, "someone else's choice doesn't stay");
-  assert.doesNotMatch(none, /Where should it be saved/);
+  assert.doesNotMatch(none, /Sam's work/);
 });
 
 test("when Google can't be reached the form stays, and trying again is the same event", async (t) => {
@@ -745,7 +937,8 @@ test("when Google can't be reached the form stays, and trying again is the same 
 test("changing a repeating event in Google: only this day, or all of them", async (t) => {
   const one = await googlePage(t, [swim]);
   one.press("Swimming");
-  assert.match(one.el.textContent, /Saved in Google, in the calendar Sam's calendar\./);
+  assert.deepEqual(kept(one.el), ["In Google: Sam's calendar"]);
+  assert.doesNotMatch(one.el.textContent, /Saved in|kept in/i, "a mark says it, without words");
   one.press("Change");
   assert.match(one.el.textContent, /Change only this day, or all of them\?/);
   one.press("Only this day");
@@ -764,7 +957,7 @@ test("changing a repeating event in Google: only this day, or all of them", asyn
   await soon();
   assert.match(all.asks.at(-1), /&edit=all$/);
   assert.match(all.el.textContent, /guests/);
-  assert.doesNotMatch(all.el.querySelector("#repeat").textContent, /Doesn't repeat/);
+  assert.doesNotMatch(all.el.querySelector("#repeat").textContent, /Once/);
   all.press("Cancel");
 });
 
@@ -805,7 +998,7 @@ test("what can't be changed in Google from here has no buttons for it", async (t
   assert.deepEqual([button("Change"), button("Remove")], [undefined, undefined]);
   press("Yoga");
   assert.deepEqual([button("Change"), button("Remove")], [undefined, undefined]);
-  assert.match(el.textContent, /can only be changed there/);
+  assert.deepEqual(kept(el), ["In Google: Maya's calendar"]);
 });
 
 test("a screen that's on says so every few minutes, only when there's a calendar in Google", async (t) => {
